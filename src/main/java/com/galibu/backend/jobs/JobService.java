@@ -45,7 +45,7 @@ public class JobService {
     public List<JobDto> list(String uid, String clientId, String professionalId, String status) {
         boolean mine = clientId == null && professionalId == null && status == null;
         if (mine) {
-            return toDto(jobs.findByClientIdOrProfessionalIdOrderByCreatedAtDesc(uid, uid));
+            return toDto(jobs.findByClientIdOrProfessionalIdOrderByCreatedAtDesc(uid, uid), uid);
         }
         if (clientId != null && !clientId.equals(uid)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo puedes listar tus propias solicitudes");
@@ -83,17 +83,17 @@ public class JobService {
             }
         }
         merged.sort((a, b) -> Long.compare(b.getCreatedAt(), a.getCreatedAt()));
-        return toDto(merged);
+        return toDto(merged, uid);
     }
 
     @Transactional(readOnly = true)
     public JobDto get(String uid, String jobId) {
         Job job = findOr404(jobId);
         if (isPublic(job)) {
-            return JobDto.from(job);
+            return JobDto.from(job, uid);
         }
         requireParticipant(uid, job);
-        return JobDto.from(job);
+        return JobDto.from(job, uid);
     }
 
     @Transactional
@@ -112,7 +112,7 @@ public class JobService {
                 if (existing.getId() == null || !existing.getId().startsWith("chat_")) continue;
                 if (!req.getProfessionalId().equals(existing.getProfessionalId())) continue;
                 if ("COMPLETED".equals(existing.getStatus()) || "CANCELLED".equals(existing.getStatus())) continue;
-                return JobDto.from(existing);
+                return JobDto.from(existing, uid);
             }
         }
 
@@ -179,7 +179,7 @@ public class JobService {
                 }
             }
         }
-        return JobDto.from(saved);
+        return JobDto.from(saved, uid);
     }
 
     /**
@@ -192,7 +192,7 @@ public class JobService {
         Job parent = findOr404(jobId);
         // Reintento sobre una postulación ya creada: responderla tal cual.
         if (parent.getParentJobId() != null && !parent.getParentJobId().isBlank()) {
-            return JobDto.from(parent);
+            return JobDto.from(parent, uid);
         }
         User pro = findUserOr404(uid);
         if (!"PROFESSIONAL".equals(pro.getRole()) && !"BOTH".equals(pro.getRole())) {
@@ -210,7 +210,7 @@ public class JobService {
         Job application = null;
         for (Job existing : jobs.findByParentJobIdAndProfessionalId(parent.getId(), uid)) {
             if (!"CANCELLED".equals(existing.getStatus()) && !"COMPLETED".equals(existing.getStatus())) {
-                return JobDto.from(existing);
+                return JobDto.from(existing, uid);
             }
             if ("CANCELLED".equals(existing.getStatus())) {
                 application = existing;
@@ -236,6 +236,7 @@ public class JobService {
         application.setSuggestedPrice(parent.getSuggestedPrice());
         application.setProHourlyRate(parent.getProHourlyRate());
         application.setPhotos(parent.getPhotos());
+        application.setVerificationCode(parent.getVerificationCode());
         application.setSource("APPLICATION");
         application.setClientId(parent.getClientId());
         application.setClientName(parent.getClientName());
@@ -258,7 +259,7 @@ public class JobService {
             saved.getId());
         chat.invalidateJobCache(saved.getId());
         chat.invalidateJobCache(parent.getId());
-        return JobDto.from(saved);
+        return JobDto.from(saved, uid);
     }
 
     /** Compatibilidad con clientes antiguos: postularse es la nueva forma de tomar. */
@@ -315,7 +316,7 @@ public class JobService {
         }
         if (parent != null) chat.invalidateJobCache(parent.getId());
         chat.invalidateJobCache(jobId);
-        return JobDto.from(saved);
+        return JobDto.from(saved, uid);
     }
 
     /**
@@ -350,7 +351,7 @@ public class JobService {
         }
         chat.invalidateJobCache(jobId);
         chat.invalidateJobCache(job.getParentJobId());
-        return JobDto.from(saved);
+        return JobDto.from(saved, uid);
     }
 
     /**
@@ -375,7 +376,7 @@ public class JobService {
         }
         notifications.notifyUser(job.getClientId(), "Solicitud aceptada",
             "El profesional aceptó tu solicitud para '" + job.getTitle() + "'.", jobId);
-        return JobDto.from(saved);
+        return JobDto.from(saved, uid);
     }
 
     @Transactional
@@ -430,7 +431,7 @@ public class JobService {
         }
         chat.invalidateJobCache(jobId);
         if (job.getParentJobId() != null && !job.getParentJobId().isBlank()) chat.invalidateJobCache(job.getParentJobId());
-        return JobDto.from(saved);
+        return JobDto.from(saved, uid);
     }
 
     @Transactional
@@ -483,7 +484,7 @@ public class JobService {
         if (job.getParentJobId() != null && !job.getParentJobId().isBlank()) chat.invalidateJobCache(job.getParentJobId());
         notifications.notifyUser(job.getClientId(), "Servicio iniciado",
             "El profesional ha comenzado el trabajo '" + job.getTitle() + "'.", jobId);
-        return JobDto.from(saved);
+        return JobDto.from(saved, uid);
     }
 
     @Transactional
@@ -502,7 +503,7 @@ public class JobService {
             if (shouldRate) {
                 rateIgnoringDuplicates(uid, jobId, stars, comment);
             }
-            return JobDto.from(findOr404(jobId));
+            return JobDto.from(findOr404(jobId), uid);
         }
         if (!"IN_PROGRESS".equals(job.getStatus()) && !"ACCEPTED".equals(job.getStatus())
                 && !"NEGOTIATING".equals(job.getStatus())) {
@@ -527,7 +528,7 @@ public class JobService {
         }
         chat.invalidateJobCache(jobId);
         if (job.getParentJobId() != null && !job.getParentJobId().isBlank()) chat.invalidateJobCache(job.getParentJobId());
-        return JobDto.from(findOr404(jobId));
+        return JobDto.from(findOr404(jobId), uid);
     }
 
     /**
@@ -643,7 +644,7 @@ public class JobService {
         }
     }
 
-    private List<JobDto> toDto(List<Job> list) {
-        return list.stream().map(JobDto::from).toList();
+    private List<JobDto> toDto(List<Job> list, String viewerId) {
+        return list.stream().map(j -> JobDto.from(j, viewerId)).toList();
     }
 }

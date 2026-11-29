@@ -45,7 +45,21 @@ public class JobDto {
     public String photos;
     public long updatedAt;
 
+    /**
+     * Vista por defecto: sin código de verificación. Cualquier llamador que no
+     * identifique al espectador obtiene el DTO "seguro" (marketplace, listas
+     * públicas, notificaciones). El código solo se entrega al cliente dueño.
+     */
     public static JobDto from(Job job) {
+        return from(job, null);
+    }
+
+    /**
+     * Vista consciente del espectador: únicamente el cliente que creó la
+     * solicitud recibe el código de verificación de 6 dígitos. El profesional
+     * (aunque esté asignado) nunca lo ve por API: debe pedírselo al cliente.
+     */
+    public static JobDto from(Job job, String viewerId) {
         JobDto dto = new JobDto();
         dto.setId(job.getId());
         dto.setCategory(job.getCategory());
@@ -76,7 +90,8 @@ public class JobDto {
         dto.setCounterOfferAmount(job.getCounterOfferAmount());
         dto.setCounterOfferSender(job.getCounterOfferSender());
         dto.setSource(job.getSource());
-        dto.setVerificationCode(job.getVerificationCode());
+        dto.setVerificationCode(viewerId != null && viewerId.equals(job.getClientId())
+            ? job.getVerificationCode() : null);
         dto.setPhotos(job.getPhotos());
         dto.setUpdatedAt(job.getUpdatedAt());
         return dto;
