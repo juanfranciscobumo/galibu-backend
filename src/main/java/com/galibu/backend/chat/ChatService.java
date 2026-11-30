@@ -7,7 +7,9 @@ import com.galibu.backend.jobs.JobRepository;
 import com.galibu.backend.notifications.NotificationService;
 import com.galibu.backend.users.User;
 import com.galibu.backend.users.UserRepository;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -130,6 +132,16 @@ public class ChatService {
     public void markRead(String uid, String jobId) {
         requireParticipant(uid, jobId);
         messages.markRead(jobId, uid);
+    }
+
+    /** Conteo de mensajes sin leer por solicitud, para pintar los badges del cliente/profesional. */
+    @Transactional(readOnly = true)
+    public Map<String, Long> unreadCounts(String uid) {
+        Map<String, Long> counts = new HashMap<>();
+        for (ChatMessageRepository.UnreadCountView row : messages.countUnreadByJob(uid)) {
+            counts.put(row.getJobId(), row.getTotal());
+        }
+        return counts;
     }
 
     @Transactional

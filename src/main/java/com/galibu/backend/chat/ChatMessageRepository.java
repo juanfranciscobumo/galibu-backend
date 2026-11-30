@@ -13,4 +13,25 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
     @Modifying
     @Query("update ChatMessage c set c.read = true where c.jobId = :jobId and c.senderId <> :uid")
     int markRead(@Param("jobId") String jobId, @Param("uid") String uid);
+
+    /**
+     * No leídos por conversación para un usuario, en una sola consulta.
+     * Solo cuenta chats de solicitudes donde el usuario es cliente o profesional.
+     */
+    @Query("""
+        select c.jobId as jobId, count(c) as total
+        from ChatMessage c, Job j
+        where c.jobId = j.id
+          and c.read = false
+          and c.senderId <> :uid
+          and (j.clientId = :uid or j.professionalId = :uid)
+        group by c.jobId
+        """)
+    List<UnreadCountView> countUnreadByJob(@Param("uid") String uid);
+
+    interface UnreadCountView {
+        String getJobId();
+
+        long getTotal();
+    }
 }

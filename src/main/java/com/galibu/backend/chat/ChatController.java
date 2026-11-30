@@ -4,6 +4,7 @@ import com.galibu.backend.chat.dto.ChatMessageDto;
 import com.galibu.backend.chat.dto.CreateChatMessageRequest;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -49,6 +50,12 @@ public class ChatController {
     public void markRead(Authentication auth, @PathVariable String jobId) {
         log.info("chats markRead userId={} jobId={}", auth.getName(), jobId);
         service.markRead(auth.getName(), jobId);
+    }
+
+    /** Un solo request devuelve los no leídos de todas mis conversaciones. */
+    @GetMapping("/chats/unread")
+    public Map<String, Long> unread(Authentication auth) {
+        return service.unreadCounts(auth.getName());
     }
 
     @DeleteMapping("/jobs/{jobId}/chats/{messageId}")
