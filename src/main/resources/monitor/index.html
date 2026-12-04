@@ -241,6 +241,42 @@
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
 
+  /* Soporte: conversaciones y chat */
+  .support-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 12px; }
+  .support-list { max-height: 620px; overflow: auto; display: grid; gap: 8px; align-content: start; }
+  .support-conv {
+    border: 1px solid var(--border); border-radius: 11px; padding: 10px;
+    background: #0A1322; cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .support-conv:hover { border-color: #2B4068; background: #0D192C; }
+  .support-conv.active { border-color: rgba(47, 123, 255, .65); background: rgba(47, 123, 255, .09); }
+  .support-conv .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .support-conv .name { font-size: 12px; font-weight: 700; color: #D7E3F5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .support-conv .preview { margin-top: 4px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .support-conv .meta { margin-top: 5px; font-size: 10px; color: var(--muted-2); display: flex; gap: 8px; }
+  .support-badge {
+    display: inline-flex; min-width: 18px; height: 18px; align-items: center; justify-content: center;
+    border-radius: 999px; background: #EF4444; color: #fff; font-size: 10px; font-weight: 800; padding: 0 5px;
+  }
+  .support-chat { display: flex; flex-direction: column; height: 620px; }
+  .support-messages { flex: 1; overflow: auto; padding: 8px 4px; display: flex; flex-direction: column; gap: 8px; }
+  .support-msg {
+    max-width: 78%; padding: 8px 10px; border-radius: 12px; font-size: 12px; line-height: 1.45;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .support-msg.user { align-self: flex-end; background: linear-gradient(180deg, #2F7BFF, #1F5FD1); color: #fff; border-bottom-right-radius: 4px; }
+  .support-msg.monitor { align-self: flex-start; background: #0D192C; border: 1px solid var(--border); color: #D7E3F5; border-bottom-left-radius: 4px; }
+  .support-msg .who { display: block; font-size: 9px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; opacity: .7; margin-bottom: 2px; }
+  .support-msg .when { display: block; margin-top: 3px; font-size: 9px; opacity: .65; text-align: right; }
+  .support-reply { display: flex; gap: 8px; align-items: flex-end; padding-top: 10px; border-top: 1px solid var(--border); }
+  .support-reply textarea {
+    flex: 1; min-height: 46px; max-height: 120px; resize: vertical;
+    background: #08111F; border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 9px 10px; font-size: 12px; font-family: inherit; outline: none;
+  }
+  .support-reply textarea:focus { border-color: rgba(47, 123, 255, .6); }
+  @media (max-width: 900px) { .support-layout { grid-template-columns: 1fr; } .support-chat { height: 460px; } }
+
   /* Búsqueda y trazas */
   .searchbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
   .searchbar input, .searchbar select {
@@ -395,6 +431,7 @@
     <button type="button" class="tab-btn" data-tab="alerts" id="alertsTabBtn">Alertas</button>
     <button type="button" class="tab-btn" data-tab="config">Configuración</button>
     <button type="button" class="tab-btn" data-tab="tests">Tests</button>
+    <button type="button" class="tab-btn" data-tab="support" id="supportTabBtn">Soporte <span class="support-badge" id="supportTabBadge" style="display:none">0</span></button>
   </nav>
 
   <div id="panel-overview" class="tab-panel active">
@@ -750,6 +787,33 @@
     </section>
   </div>
 
+  <div id="panel-support" class="tab-panel">
+    <section class="support-layout">
+      <article class="card">
+        <header>
+          <h2>Conversaciones</h2>
+          <span class="muted tiny" id="supportListSummary">—</span>
+        </header>
+        <div class="support-list" id="supportList"><div class="empty">Cargando…</div></div>
+      </article>
+      <article class="card">
+        <header>
+          <h2 id="supportChatTitle">Selecciona una conversación</h2>
+          <span class="muted tiny" id="supportChatMeta"></span>
+        </header>
+        <div class="support-chat">
+          <div class="support-messages" id="supportMessages">
+            <div class="empty">Elige un usuario de la lista para ver y responder sus mensajes.</div>
+          </div>
+          <form class="support-reply" id="supportReplyForm" style="display:none">
+            <textarea id="supportReplyInput" maxlength="2000" placeholder="Escribe la respuesta al usuario…"></textarea>
+            <button class="btn primary" type="submit" id="supportReplyBtn">Enviar</button>
+          </form>
+        </div>
+      </article>
+    </section>
+  </div>
+
   <p class="foot" id="footLabel">Galibu v1.0.0 · monitor interno</p>
 </main>
 
@@ -792,7 +856,10 @@
     alertsLoaded: false,
     configLoaded: false,
     testsLoaded: false,
-    stats: null
+    stats: null,
+    supportConversations: [],
+    supportActiveId: null,
+    supportLastMessageId: ''
   };
 
   function $(id) { return document.getElementById(id); }
@@ -2357,6 +2424,83 @@
     }).catch(function () {});
   }
 
+  // --- Soporte: conversaciones y chat -----------------------------------
+  function refreshSupportList() {
+    getJSON('/api/monitor/support/conversations').then(function (payload) {
+      var items = payload.items || [];
+      state.supportConversations = items;
+      var total = payload.unread || 0;
+      var badge = $('supportTabBadge');
+      if (badge) {
+        badge.textContent = total > 99 ? '99+' : String(total);
+        badge.style.display = total > 0 ? 'inline-flex' : 'none';
+      }
+      var summary = $('supportListSummary');
+      if (summary) summary.textContent = items.length + ' conversación(es) · ' + total + ' sin leer';
+      var list = $('supportList');
+      if (!list) return;
+      if (!items.length) {
+        list.innerHTML = '<div class="empty">Aún no hay conversaciones de soporte.</div>';
+        return;
+      }
+      list.innerHTML = items.map(function (c) {
+        var active = c.id === state.supportActiveId ? ' active' : '';
+        var unread = c.unreadForMonitor > 0 ? '<span class="support-badge">' + c.unreadForMonitor + '</span>' : '';
+        var when = c.lastMessageAt ? fmtClock(c.lastMessageAt) : '—';
+        return '<div class="support-conv' + active + '" data-support-id="' + esc(c.id) + '">' +
+          '<div class="top"><span class="name">' + esc(c.userName || c.userId) + '</span>' + unread + '</div>' +
+          '<div class="preview">' + esc(c.lastMessage || 'Sin mensajes') + '</div>' +
+          '<div class="meta"><span>' + esc(c.userRole || '—') + '</span><span>' + when + '</span></div>' +
+          '</div>';
+      }).join('');
+    }).catch(function () { /* se reintenta en el próximo sondeo */ });
+  }
+
+  function renderSupportMessages(messages) {
+    var box = $('supportMessages');
+    if (!box) return;
+    if (!messages || !messages.length) {
+      box.innerHTML = '<div class="empty">Sin mensajes todavía.</div>';
+      return;
+    }
+    box.innerHTML = messages.map(function (m) {
+      var fromMonitor = m.senderType === 'MONITOR';
+      return '<div class="support-msg ' + (fromMonitor ? 'monitor' : 'user') + '">' +
+        '<span class="who">' + (fromMonitor ? 'Soporte Galibu' : 'Usuario') + '</span>' +
+        esc(m.text) +
+        '<span class="when">' + fmtClock(m.createdAt) + '</span>' +
+        '</div>';
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function openSupportConversation(id) {
+    state.supportActiveId = id;
+    state.supportLastMessageId = '';
+    getJSON('/api/monitor/support/conversations/' + encodeURIComponent(id)).then(function (conv) {
+      $('supportChatTitle').textContent = conv.userName || conv.userId;
+      $('supportChatMeta').textContent = (conv.userEmail || '') + (conv.userRole ? ' · ' + conv.userRole : '');
+      $('supportReplyForm').style.display = 'flex';
+      var msgs = conv.messages || [];
+      state.supportLastMessageId = msgs.length ? msgs[msgs.length - 1].id : '';
+      renderSupportMessages(msgs);
+      refreshSupportList();
+    }).catch(function () {});
+  }
+
+  function pollSupportChat() {
+    if (!state.supportActiveId) return;
+    getJSON('/api/monitor/support/conversations/' + encodeURIComponent(state.supportActiveId)).then(function (conv) {
+      var msgs = conv.messages || [];
+      var lastId = msgs.length ? msgs[msgs.length - 1].id : '';
+      if (lastId !== state.supportLastMessageId) {
+        state.supportLastMessageId = lastId;
+        renderSupportMessages(msgs);
+        refreshSupportList();
+      }
+    }).catch(function () {});
+  }
+
   function switchTab(tab) {
     state.tab = tab;
     Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (button) {
@@ -2375,6 +2519,10 @@
     if (tab === 'alerts') refreshAlerts();
     if (tab === 'config') refreshConfig();
     if (tab === 'tests') refreshTests();
+    if (tab === 'support') {
+      refreshSupportList();
+      if (state.supportActiveId) pollSupportChat();
+    }
     if (tab === 'profile' && state.profileUserId && !$('profileSearch').value) {
       $('profileSearch').value = state.profileUserId;
     }
@@ -2640,6 +2788,38 @@
     });
   });
 
+  $('supportList').addEventListener('click', function (event) {
+    var card = event.target.closest('[data-support-id]');
+    if (!card) return;
+    openSupportConversation(card.getAttribute('data-support-id'));
+  });
+
+  $('supportReplyForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var input = $('supportReplyInput');
+    var text = input.value.trim();
+    if (!text || !state.supportActiveId) return;
+    var button = $('supportReplyBtn');
+    button.disabled = true;
+    button.textContent = 'Enviando…';
+    fetch('/api/monitor/support/conversations/' + encodeURIComponent(state.supportActiveId) + '/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ text: text })
+    }).then(function (res) {
+      if (!res.ok) throw new Error('error');
+      return res.json();
+    }).then(function () {
+      input.value = '';
+      openSupportConversation(state.supportActiveId);
+    }).catch(function () {
+      alert('No se pudo enviar la respuesta.');
+    }).then(function () {
+      button.disabled = false;
+      button.textContent = 'Enviar';
+    });
+  });
+
   var resizeTimer = null;
   window.addEventListener('resize', function () {
     clearTimeout(resizeTimer);
@@ -2648,6 +2828,13 @@
       if (state.heapHistory.length) drawSpark($('chartHeap'), state.heapHistory);
     }, 150);
   });
+
+  refreshSupportList();
+  setInterval(function () {
+    if (state.tab !== 'support') return;
+    refreshSupportList();
+    pollSupportChat();
+  }, 4000);
 
   tick();
   setInterval(tick, REFRESH_MS);
