@@ -60,6 +60,9 @@ public class RequestMetricsFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         return uri.startsWith("/api/monitor") || uri.startsWith("/monitor")
             || uri.equals("/api/front-logs") || uri.startsWith("/api/front-logs/")
+            // Sondeo interno de la app (cada pocos segundos): no es tráfico de
+            // negocio y distorsionaría las métricas del monitor.
+            || uri.equals("/api/sync/state")
             || uri.startsWith("/actuator") || uri.equals("/favicon.ico");
     }
 

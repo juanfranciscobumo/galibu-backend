@@ -38,6 +38,16 @@ public interface JobRepository extends JpaRepository<Job, String> {
 
     List<Job> findByClientIdOrProfessionalIdOrderByCreatedAtDesc(String clientId, String professionalId);
 
+    /** Versión de los trabajos propios del usuario (para el sondeo de sincronización). */
+    @Query("select coalesce(max(j.updatedAt), 0) from Job j "
+        + "where j.clientId = :uid or j.professionalId = :uid")
+    long maxUpdatedForUser(@Param("uid") String uid);
+
+    /** Versión del tablero público: cualquier cambio en una solicitud visible. */
+    @Query("select coalesce(max(j.updatedAt), 0) from Job j "
+        + "where j.status in ('OPEN', 'NEGOTIATING')")
+    long maxUpdatedPublic();
+
     /**
      * Trabajos en curso del usuario (como cliente o como profesional). Consulta explícita
      * porque en un método derivado el OR se evaluaría antes que el AND del estado.
