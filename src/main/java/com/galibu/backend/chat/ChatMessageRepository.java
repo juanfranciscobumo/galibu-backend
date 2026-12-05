@@ -40,9 +40,9 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
      * en cualquiera de sus solicitudes. Si no hay mensajes, devuelve 0.
      */
     @Query("""
-        select coalesce(max(c.timestamp), 0)
+        select max(c.timestamp)
         from ChatMessage c, Job j
         where c.jobId = j.id and (j.clientId = :uid or j.professionalId = :uid)
         """)
-    long maxTimestampForUser(@Param("uid") String uid);
+    Long maxTimestampForUser(@Param("uid") String uid);
 }

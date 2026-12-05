@@ -15,11 +15,11 @@ public interface UserRepository extends JpaRepository<User, String> {
     List<User> findByRoleInOrderByNameAsc(java.util.Collection<String> roles);
 
     /** Versión del perfil propio (cambia al editar datos, plan o calificación). */
-    @Query("select coalesce(max(u.updatedAt), 0) from User u where u.id = :uid")
-    long maxUpdatedForUser(@Param("uid") String uid);
+    @Query("select max(u.updatedAt) from User u where u.id = :uid")
+    Long maxUpdatedForUser(@Param("uid") String uid);
 
     /** Versión del directorio de profesionales. */
-    @Query("select coalesce(max(u.updatedAt), 0) from User u "
+    @Query("select max(u.updatedAt) from User u "
         + "where u.role in ('PROFESSIONAL', 'BOTH')")
-    long maxUpdatedProfessionals();
+    Long maxUpdatedProfessionals();
 }

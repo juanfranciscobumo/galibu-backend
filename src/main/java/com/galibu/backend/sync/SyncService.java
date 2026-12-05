@@ -35,20 +35,24 @@ public class SyncService {
         User user = users.findById(uid).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
 
-        long jobsVersion = jobs.maxUpdatedForUser(uid);
+        long jobsVersion = valueOrZero(jobs.maxUpdatedForUser(uid));
         // El tablero público también cambia para los profesionales cuando otro
         // cliente publica o mueve una solicitud, aunque no sea suya.
         boolean professional = "PROFESSIONAL".equalsIgnoreCase(user.getRole())
             || "BOTH".equalsIgnoreCase(user.getRole());
         if (professional) {
-            jobsVersion = Math.max(jobsVersion, jobs.maxUpdatedPublic());
+            jobsVersion = Math.max(jobsVersion, valueOrZero(jobs.maxUpdatedPublic()));
         }
 
         return new SyncStateDto(
             jobsVersion,
-            chats.maxTimestampForUser(uid),
-            users.maxUpdatedProfessionals(),
-            users.maxUpdatedForUser(uid)
+            valueOrZero(chats.maxTimestampForUser(uid)),
+            valueOrZero(users.maxUpdatedProfessionals()),
+            valueOrZero(users.maxUpdatedForUser(uid))
         );
+    }
+
+    private static long valueOrZero(Long value) {
+        return value == null ? 0L : value;
     }
 }
