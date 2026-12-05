@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Historial de movimientos de la billetera. Galibu ya no cobra por aceptar
+ * Historial de movimientos de la billetera. Bues App ya no cobra por aceptar
  * trabajos: la billetera queda solo como registro de recargas legadas y como
  * compatibilidad con clientes antiguos. El acceso a trabajar se controla con
  * {@link com.galibu.backend.subscription.SubscriptionService}.

@@ -283,8 +283,8 @@ public class BoldPaymentService {
 
     private String conceptLabel(String concept) {
         return "SUBSCRIPTION".equals(concept)
-            ? "Suscripción Galibu Pro"
-            : "Recarga Galibu";
+            ? "Suscripción Bues Pro"
+            : "Recarga Bues App";
     }
 
     @Transactional(readOnly = true)

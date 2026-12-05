@@ -41,7 +41,7 @@ public class BoldClient {
         requireConfigured();
 
         String description = (conceptLabel == null || conceptLabel.isBlank()
-            ? "Pago Galibu " : conceptLabel) + " " + reference;
+            ? "Pago Bues App " : conceptLabel) + " " + reference;
         if (description.length() > 100) {
             description = description.substring(0, 100);
         }

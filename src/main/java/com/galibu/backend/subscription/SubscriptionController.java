@@ -35,7 +35,7 @@ public class SubscriptionController {
         return subscriptions.me(auth.getName());
     }
 
-    /** Crea el link de pago de Bold para activar o renovar Galibu Pro. */
+    /** Crea el link de pago de Bold para activar o renovar Bues Pro. */
     @PostMapping("/checkout")
     public BoldCheckoutResponse checkout(
         Authentication auth,

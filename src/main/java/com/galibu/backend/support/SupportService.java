@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Chat de soporte: el usuario escribe desde la app y el equipo de Galibu
+ * Chat de soporte: el usuario escribe desde la app y el equipo de Bues App
  * responde desde el dashboard de monitoreo. Una conversación por usuario.
  */
 @Service
@@ -111,7 +111,7 @@ public class SupportService {
         String text = normalize(request == null ? null : request.text());
         SupportConversation conversation = find(conversationId);
         SupportMessage saved = saveMessage(
-            conversation, SupportMessage.SENDER_MONITOR, "Soporte Galibu", text);
+            conversation, SupportMessage.SENDER_MONITOR, "Soporte Bues App", text);
         conversation.setLastMessage(preview(text));
         conversation.setLastMessageAt(saved.getCreatedAt());
         conversation.setUnreadForUser(conversation.getUnreadForUser() + 1);
@@ -121,7 +121,7 @@ public class SupportService {
         try {
             notifications.notifyUser(
                 conversation.getUserId(),
-                "Soporte Galibu",
+                "Soporte Bues App",
                 preview(text),
                 null
             );

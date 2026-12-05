@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Chat de ayuda del usuario con el equipo de soporte de Galibu. */
+/** Chat de ayuda del usuario con el equipo de soporte de Bues App. */
 @RestController
 @RequestMapping("/api/support")
 public class SupportController {

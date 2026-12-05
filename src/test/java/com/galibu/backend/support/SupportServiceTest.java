@@ -78,7 +78,7 @@ class SupportServiceTest {
         assertEquals(1, conversation.getUnreadForUser());
         assertEquals(0, conversation.getUnreadForMonitor());
         assertEquals("Ya lo revisamos", conversation.getLastMessage());
-        verify(notifications).notifyUser(eq("user-1"), eq("Soporte Galibu"), eq("Ya lo revisamos"), isNull());
+        verify(notifications).notifyUser(eq("user-1"), eq("Soporte Bues App"), eq("Ya lo revisamos"), isNull());
     }
 
     @Test

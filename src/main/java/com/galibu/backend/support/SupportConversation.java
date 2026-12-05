@@ -11,7 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Hilo de soporte de un usuario con el equipo de Galibu. */
+/** Hilo de soporte de un usuario con el equipo de Bues App. */
 @Entity
 @Table(name = "support_conversations")
 @Getter

@@ -82,7 +82,7 @@ public class MonitorController {
     @PostMapping("/push-test")
     public Map<String, Object> pushTest(
         @RequestParam String userId,
-        @RequestParam(defaultValue = "Prueba de Galibu") String title,
+        @RequestParam(defaultValue = "Prueba de Bues App") String title,
         @RequestParam(defaultValue = "Si ves esto, las notificaciones push funcionan.") String body
     ) {
         var report = notifications.send(userId, title, body, null);

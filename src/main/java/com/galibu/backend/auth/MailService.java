@@ -58,7 +58,7 @@ public class MailService {
         this.password = password;
         this.from = from.isBlank() ? username : from;
         this.resendApiKey = resendApiKey == null ? "" : resendApiKey.trim();
-        this.resendFrom = (resendFrom != null && !resendFrom.isBlank()) ? resendFrom.trim() : "Galibu <no-reply@galibu.app>";
+        this.resendFrom = (resendFrom != null && !resendFrom.isBlank()) ? resendFrom.trim() : "Bues App <no-reply@galibu.app>";
     }
 
     public boolean isConfigured() {
@@ -74,11 +74,11 @@ public class MailService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "El envío de correos no está configurado en este servidor.");
         }
-        String subject = "Galibu · Código para restablecer tu contraseña";
+        String subject = "Bues App · Código para restablecer tu contraseña";
         String body = "Hola,\n\n" +
-            "Tu código para restablecer tu contraseña en Galibu es: " + code + "\n\n" +
+            "Tu código para restablecer tu contraseña en Bues App es: " + code + "\n\n" +
             "Este código vence en 15 minutos. Si no solicitaste este cambio, puedes ignorar este correo.\n\n" +
-            "El equipo de Galibu";
+            "El equipo de Bues App";
 
         // Render: SMTP bloqueado -> usar HTTPS Resend si está configurado.
         if (isResendConfigured()) {

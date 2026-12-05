@@ -57,7 +57,7 @@ public class PasswordResetService {
     /**
      * Solicita un código de recuperación.
      *
-     * - Si el correo no existe: error 400 "El correo no está registrado en Galibu".
+     * - Si el correo no existe: error 400 "El correo no está registrado en Bues App".
      * - Si es cuenta de Google: error 400 indicando que se gestiona desde Google.
      * - Si SMTP no está configurado: error 503.
      * - Si todo está bien: envía el código de 6 dígitos y responde 204.
@@ -67,7 +67,7 @@ public class PasswordResetService {
         Optional<User> maybe = users.findByEmail(email);
         if (maybe.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "El correo no está registrado en Galibu");
+                "El correo no está registrado en Bues App");
         }
 
         User user = maybe.get();
@@ -114,7 +114,7 @@ public class PasswordResetService {
     private void doRequestReset(String email) {
         User user = users.findByEmail(email)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "El correo no está registrado en Galibu"));
+                "El correo no está registrado en Bues App"));
 
         long now = System.currentTimeMillis();
         tokens.invalidateActiveForUser(user.getId());

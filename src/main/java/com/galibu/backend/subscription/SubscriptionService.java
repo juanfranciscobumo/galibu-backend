@@ -79,7 +79,7 @@ public class SubscriptionService {
             return;
         }
         throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
-            "Usaste tus " + FREE_SERVICES + " servicios gratis. Activa Galibu Pro "
+            "Usaste tus " + FREE_SERVICES + " servicios gratis. Activa Bues Pro "
                 + "para seguir tomando trabajos.");
     }
 
