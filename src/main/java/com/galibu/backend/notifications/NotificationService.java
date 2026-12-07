@@ -6,7 +6,6 @@ import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
-import com.google.firebase.messaging.Notification;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -65,10 +64,12 @@ public class NotificationService {
             try {
                 Message.Builder builder = Message.builder()
                     .setToken(token)
-                    .setNotification(Notification.builder()
-                        .setTitle(title)
-                        .setBody(body)
-                        .build());
+                    // Data-only: la app Android pinta la notificación local y
+                    // la registra en el centro in-app en TODO estado (foreground,
+                    // background o killed). Con `Notification` + `data`, Android
+                    // pinta el push pero no invoca onMessageReceived en background.
+                    .putData("title", title == null ? "" : title)
+                    .putData("body", body == null ? "" : body);
                 if (jobId != null && !jobId.isBlank()) {
                     builder.putData("jobId", jobId);
                 }
