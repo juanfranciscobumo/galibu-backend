@@ -65,6 +65,10 @@ app:
     max-amount: 5000000
 
 logging:
+  # Peticiones basura/proxy/scans a veces envían bytes no-HTTP a 8080.
+  # Tomcat rechaza la petición; no debe llenar logs con stack traces INFO.
+  level:
+    org.apache.coyote.http11.Http11Processor: WARN
   file:
     name: logs/galibu-backend.log
   logback:
