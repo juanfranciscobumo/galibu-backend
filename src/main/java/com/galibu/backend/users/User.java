@@ -89,7 +89,7 @@ public class User {
     @Column(length = 255)
     private String address;
 
-    @Column(name = "work_photos", columnDefinition = "TEXT")
+    @Column(name = "work_photos", columnDefinition = "LONGTEXT")
     private String workPhotos;
 
     @Column(name = "work_description", columnDefinition = "TEXT")
