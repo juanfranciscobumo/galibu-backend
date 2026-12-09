@@ -285,7 +285,7 @@ public class FrontLogStore {
             clean(item.level(), 16, "INFO").toUpperCase(Locale.ROOT),
             clean(item.app(), 30, "desconocida").toLowerCase(Locale.ROOT),
             clean(item.tag(), 80, ""),
-            truncate(item.message(), MAX_MESSAGE),
+            truncate(scrub(item.message()), MAX_MESSAGE),
             clean(item.requestId(), 128, ""),
             clean(item.userId(), 80, ""),
             clean(item.role(), 30, ""),
@@ -314,7 +314,7 @@ public class FrontLogStore {
                 continue;
             }
             String value = String.valueOf(entry.getValue());
-            out.put(key, truncate(value, MAX_METADATA_VALUE));
+            out.put(key, truncate(scrub(value), MAX_METADATA_VALUE));
         }
         return out;
     }
@@ -371,6 +371,19 @@ public class FrontLogStore {
             return fallback;
         }
         return clean.length() <= max ? clean : clean.substring(0, max);
+    }
+
+    /** Scrub básico de PII/secretos antes de persistir logs públicos al monitor. */
+    private static String scrub(String value) {
+        if (value == null || value.isEmpty()) return "";
+        String clean = value;
+        clean = clean.replaceAll("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "<email>");
+        clean = clean.replaceAll("(?i)Bearer\\s+[A-Za-z0-9\\-._~+/]+=*", "Bearer <redacted>");
+        clean = clean.replaceAll(
+            "(?i)(password|contraseña|token|secret|api[_-]?key|authorization|code|código|verificationCode)" +
+                "\\s*[=:]\\s*[^\\s,;]+",
+            "$1=<redacted>");
+        return clean;
     }
 
     private static String truncate(String value, int max) {

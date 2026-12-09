@@ -1,5 +1,7 @@
 package com.galibu.backend.users;
 
+import com.galibu.backend.devices.DeviceService;
+
 import com.galibu.backend.common.TextUtils;
 import com.galibu.backend.auth.dto.UserDto;
 import com.galibu.backend.jobs.JobRepository;
@@ -26,19 +28,22 @@ public class UserService {
     private final JobRepository jobs;
     private final RatingRepository ratings;
     private final WalletTransactionRepository walletTransactions;
+    private final DeviceService devices;
 
     public UserService(
         UserRepository users,
         PasswordEncoder passwordEncoder,
         JobRepository jobs,
         RatingRepository ratings,
-        WalletTransactionRepository walletTransactions
+        WalletTransactionRepository walletTransactions,
+        DeviceService devices
     ) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.jobs = jobs;
         this.ratings = ratings;
         this.walletTransactions = walletTransactions;
+        this.devices = devices;
     }
 
     @Transactional(readOnly = true)
@@ -125,11 +130,16 @@ public class UserService {
         if (newPassword == null || newPassword.length() < 8) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La nueva contraseña debe tener al menos 8 caracteres");
         }
+        if (newPassword.length() > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La nueva contraseña no puede superar los 72 caracteres");
+        }
         if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "La contraseña actual es incorrecta");
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setTokenVersion(user.getTokenVersion() + 1);
         users.save(user);
+        devices.removeUserTokens(uid);
     }
 
     /**
@@ -148,6 +158,7 @@ public class UserService {
         jobs.deleteAllForUser(uid);
         ratings.deleteAllForUser(uid);
         walletTransactions.deleteAllForUser(uid);
+        devices.removeUserTokens(uid);
         users.delete(user);
     }
 

@@ -1,5 +1,9 @@
 package com.galibu.backend.monitor;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -25,9 +29,19 @@ public class FrontLogController {
         this.store = store;
     }
 
+    private static final int MAX_BATCH = 100;
+    private static final long MAX_BODY_BYTES = 1_000_000L;
+
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void receive(@RequestBody List<FrontLogEntry> entries) {
+    public void receive(@Valid @RequestBody List<FrontLogEntry> entries, HttpServletRequest request) {
+        if (request != null && request.getContentLengthLong() > MAX_BODY_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Lote de logs demasiado grande");
+        }
+        if (entries == null || entries.isEmpty()) return;
+        if (entries.size() > MAX_BATCH) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Demasiadas entradas de logs");
+        }
         store.addAll(entries);
     }
 

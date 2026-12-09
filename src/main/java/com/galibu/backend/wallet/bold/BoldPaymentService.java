@@ -139,7 +139,7 @@ public class BoldPaymentService {
                 applyProviderStatus(order.getId(), providerStatus);
             } catch (Exception e) {
                 // Si Bold no responde, se conserva PENDING y la app puede reintentar.
-                log.warn("No se pudo consultar la orden Bold {}: {}", order.getId(), e.getMessage());
+                log.warn("No se pudo consultar la orden Bold {}: {}", order.getId(), e.getClass().getSimpleName());
             }
         }
 
@@ -156,7 +156,7 @@ public class BoldPaymentService {
                     fresh = orders.findById(orderId).orElse(fresh);
                 }
             } catch (Exception e) {
-                log.warn("No se pudo verificar PROCESSING en sandbox: {}", e.getMessage());
+                log.warn("No se pudo verificar PROCESSING en sandbox: {}", e.getClass().getSimpleName());
             }
         }
 
@@ -179,6 +179,20 @@ public class BoldPaymentService {
 
         // Bold puede devolver "PAID", "APPROVED" o "COMPLETED" según el ambiente.
         if ("PAID".equals(status) || "APPROVED".equals(status) || "COMPLETED".equals(status)) {
+            BoldPaymentOrder order = orders.findById(orderId).orElse(null);
+            if (order == null) return;
+            Long confirmedTotal = providerStatus.total();
+            long expectedTotal = Math.round(order.getAmount());
+            if (confirmedTotal == null || confirmedTotal != expectedTotal) {
+                BoldPaymentOrder locked = orders.findByIdForUpdate(orderId).orElse(order);
+                if ("PENDING".equals(locked.getStatus())) {
+                    locked.setStatus("AMOUNT_MISMATCH");
+                    orders.save(locked);
+                }
+                log.error("Bold total mismatch order={} total={} esperado={}",
+                    orderId, confirmedTotal, expectedTotal);
+                return;
+            }
             markPaid(orderId, providerStatus.transactionId(), providerStatus.paymentMethod());
             return;
         }
@@ -223,7 +237,11 @@ public class BoldPaymentService {
 
         if ("SALE_APPROVED".equals(type)) {
             long total = data.path("amount").path("total").asLong(-1);
-            if (total >= 0 && Math.abs(total - Math.round(order.getAmount())) > 0) {
+            if (total < 0) {
+                log.warn("Webhook Bold sin amount.total confirmado order={}", order.getId());
+                return;
+            }
+            if (Math.abs(total - Math.round(order.getAmount())) > 0) {
                 log.warn("Webhook Bold con monto distinto order={} total={} esperado={}",
                     order.getId(), total, order.getAmount());
                 return;

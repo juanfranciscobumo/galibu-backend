@@ -1155,8 +1155,30 @@
     $(textId).textContent = text;
   }
 
+  function readCookie(name) {
+    var match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+    return match ? match[1] : '';
+  }
+
+  function csrfHeaders(headers) {
+    var out = Object.assign({}, headers || {});
+    var token = readCookie('XSRF-TOKEN');
+    if (token) out['X-XSRF-TOKEN'] = decodeURIComponent(token);
+    return out;
+  }
+
+  function csrfFetch(url, options) {
+    var opts = Object.assign({}, options || {});
+    opts.headers = csrfHeaders(opts.headers);
+    return fetch(url, opts);
+  }
+
   function getJSON(url, options) {
-    return fetch(url, Object.assign({ cache: 'no-store', headers: { 'Accept': 'application/json' } }, options || {}))
+    var incoming = options || {};
+    var incomingHeaders = incoming.headers || {};
+    var opts = Object.assign({ cache: 'no-store' }, incoming);
+    opts.headers = Object.assign({ 'Accept': 'application/json' }, incomingHeaders);
+    return csrfFetch(url, opts)
       .then(function (res) {
         if (res.status === 401) { location.href = '/monitor/login'; throw new Error('unauthorized'); }
         var type = res.headers.get('content-type') || '';
@@ -2584,7 +2606,7 @@
 
   $('resetBtn').addEventListener('click', function () {
     if (!confirm('¿Reiniciar los contadores de métricas?')) return;
-    fetch('/api/monitor/reset', { method: 'POST' })
+    csrfFetch('/api/monitor/reset', { method: 'POST' })
       .then(function () { state.heapHistory = []; tick(); })
       .catch(function () { setConnection(false); });
   });
@@ -2748,7 +2770,7 @@
     if (!button) return;
     var id = button.getAttribute('data-ack-id');
     if (!id) return;
-    fetch('/api/monitor/alerts/' + encodeURIComponent(id) + '/ack', { method: 'POST' })
+    csrfFetch('/api/monitor/alerts/' + encodeURIComponent(id) + '/ack', { method: 'POST' })
       .then(function () { refreshAlerts(); })
       .catch(function () { /* se reintenta en el próximo tick */ });
   });
@@ -2772,7 +2794,7 @@
     var value = (input.tagName === 'SELECT') ? input.value : input.value;
     button.disabled = true;
     button.textContent = 'Guardando…';
-    fetch('/api/monitor/config/' + encodeURIComponent(key), {
+    csrfFetch('/api/monitor/config/' + encodeURIComponent(key), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ value: value, changedBy: 'monitor' })
@@ -2802,7 +2824,7 @@
     var button = $('supportReplyBtn');
     button.disabled = true;
     button.textContent = 'Enviando…';
-    fetch('/api/monitor/support/conversations/' + encodeURIComponent(state.supportActiveId) + '/messages', {
+    csrfFetch('/api/monitor/support/conversations/' + encodeURIComponent(state.supportActiveId) + '/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ text: text })

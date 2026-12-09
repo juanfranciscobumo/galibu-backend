@@ -29,6 +29,9 @@ public class PasswordResetToken {
     @Column(name = "created_at", nullable = false)
     private long createdAt;
 
+    @Column(name = "failed_attempts", nullable = false)
+    private int failedAttempts = 0;
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
 
@@ -46,4 +49,7 @@ public class PasswordResetToken {
 
     public long getCreatedAt() { return createdAt; }
     public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
+
+    public int getFailedAttempts() { return failedAttempts; }
+    public void setFailedAttempts(int failedAttempts) { this.failedAttempts = failedAttempts; }
 }

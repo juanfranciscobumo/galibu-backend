@@ -14,8 +14,8 @@ cd "$APP_DIR"
 
 LOCAL_DB=galibu
 LOCAL_USER=galibu
-LOCAL_PASS=galibu_local_2026
-LOCAL_ROOT_PASS=galibu_root_2026
+LOCAL_PASS="${LOCAL_DB_PASSWORD:-}"
+LOCAL_ROOT_PASS="${LOCAL_DB_ROOT_PASSWORD:-}"
 MYSQL_IMAGE=docker.io/library/mysql:8.4
 DUMP=/tmp/galibu_dump.sql
 
@@ -134,12 +134,13 @@ sudo podman exec galibu-db mysql -uroot -p"$LOCAL_ROOT_PASS" -N -e \
 
 # ---------- 5. Reapuntar el backend a la BD local ----------
 cp .env ".env.bak.$(date +%Y%m%d%H%M%S)"
-python3 - <<'PY'
+python3 - "$LOCAL_PASS" <<'PY'
 import re
+import sys
 p = '/home/opc/galibu-backend/.env'
 url = ('jdbc:mysql://galibu-db:3306/galibu?useSSL=false&allowPublicKeyRetrieval=true'
        '&serverTimezone=America/Bogota&useUnicode=true&characterEncoding=UTF-8')
-values = {'DB_URL': url, 'DB_USER': 'galibu', 'DB_PASSWORD': 'galibu_local_2026'}
+values = {'DB_URL': url, 'DB_USER': 'galibu', 'DB_PASSWORD': sys.argv[1]}
 seen = set()
 out = []
 for line in open(p, encoding='utf-8').read().splitlines():

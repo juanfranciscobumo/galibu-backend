@@ -58,11 +58,11 @@ public class AuthService {
     public AuthResponse register(RegisterRequest req) {
         String email = req.getEmail().trim().toLowerCase();
         if (users.existsByEmail(email)) {
-            log.warn("register rejected email={} role={} reason=already_registered", email, req.getRole());
+            log.warn("register rejected role={} reason=already_registered", req.getRole());
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El correo ya está registrado");
         }
         String role = normalizeRole(req.getRole());
-        log.info("register email={} role={}", email, role);
+        log.info("register role={}", role);
         User user = new User();
         user.setId(UUID.randomUUID().toString());
         user.setName(TextUtils.capitalizeFirst(req.getName().trim()));
@@ -78,22 +78,22 @@ public class AuthService {
         user.setVerificationStatus("VERIFIED");
         user.setBalance(WalletService.INITIAL_BALANCE);
         users.save(user);
-        log.info("register success email={} role={} userId={}", email, role, user.getId());
+        log.info("register success role={} userId={}", role, user.getId());
         return tokensFor(user);
     }
 
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest req) {
         String email = req.getEmail().trim().toLowerCase();
-        log.info("login email={}", email);
+        log.info("login");
         User user = users.findByEmail(email).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos"));
         if (user.getPasswordHash() == null
             || !passwordEncoder.matches(req.getPassword(), user.getPasswordHash())) {
-            log.warn("login failed email={} reason=invalid_credentials", email);
+            log.warn("login failed reason=invalid_credentials");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos");
         }
-        log.info("login success email={} userId={}", email, user.getId());
+        log.info("login success userId={}", user.getId());
         return tokensFor(user);
     }
 
@@ -106,13 +106,13 @@ public class AuthService {
         }
         email = email.trim().toLowerCase();
         boolean allowCreate = "REGISTER".equalsIgnoreCase(req.mode);
-        log.info("loginWithGoogle email={} requestedRole={} mode={}", email, req.role, req.mode);
+        log.info("loginWithGoogle requestedRole={} mode={}", req.role, req.mode);
         User user = users.findByEmail(email).orElse(null);
         if (user == null) {
             if (!allowCreate) {
                 // El login con Google no crea cuentas: si el correo no existe,
                 // el usuario debe registrarse primero.
-                log.warn("loginWithGoogle rejected email={} reason=account_not_found", email);
+                log.warn("loginWithGoogle rejected reason=account_not_found");
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "No existe una cuenta con este correo. Regístrate primero.");
             }
@@ -134,23 +134,30 @@ public class AuthService {
             user.setVerificationStatus("VERIFIED");
             user.setBalance(WalletService.INITIAL_BALANCE);
             users.save(user);
-            log.info("loginWithGoogle new email={} role={} userId={}", email, role, user.getId());
+            log.info("loginWithGoogle new role={} userId={}", role, user.getId());
         } else if (allowCreate) {
             // El registro no debe "adoptar" una cuenta existente en silencio.
-            log.warn("loginWithGoogle rejected email={} reason=already_registered", email);
+            log.warn("loginWithGoogle rejected reason=already_registered");
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "El correo ya está registrado. Inicia sesión.");
         } else if (!"GOOGLE".equals(user.getAuthProvider())) {
-            user.setAuthProvider("GOOGLE");
-            users.save(user);
-            log.info("loginWithGoogle linked email={} role={} userId={}", email, user.getRole(), user.getId());
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Esta cuenta usa contraseña. Inicia sesión con contraseña o vincula Google de forma explícita.");
         } else {
-            log.info("loginWithGoogle existing email={} role={} userId={}", email, user.getRole(), user.getId());
+            log.info("loginWithGoogle existing role={} userId={}", user.getRole(), user.getId());
         }
         return tokensFor(user);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
+    public void logout(String uid) {
+        User user = users.findById(uid).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        users.save(user);
+    }
+
+    @Transactional
     public AuthResponse refresh(String refreshToken) {
         Claims claims;
         try {
@@ -160,13 +167,18 @@ public class AuthService {
         }
         User user = users.findById(claims.getSubject()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no existe"));
+        Integer tokenVersion = claims.get("ver", Integer.class);
+        if (tokenVersion == null || tokenVersion != user.getTokenVersion()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token inválido o revocado");
+        }
         return tokensFor(user);
     }
 
     private AuthResponse tokensFor(User user) {
+        int tokenVersion = user.getTokenVersion();
         return new AuthResponse(
-            jwtService.generateAccessToken(user.getId(), user.getEmail(), user.getRole()),
-            jwtService.generateRefreshToken(user.getId()),
+            jwtService.generateAccessToken(user.getId(), user.getEmail(), user.getRole(), tokenVersion),
+            jwtService.generateRefreshToken(user.getId(), tokenVersion),
             "Bearer",
             jwtService.getAccessExpiresInSeconds(),
             UserDto.from(user)
@@ -203,6 +215,10 @@ public class AuthService {
         }
         if (!VALID_ROLES.contains(upper)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rol inválido (CLIENT, PROFESSIONAL o BOTH)");
+        }
+        if ("BOTH".equals(upper)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "BOTH solo se habilita por upgrade explícito, no en el registro");
         }
         return upper;
     }

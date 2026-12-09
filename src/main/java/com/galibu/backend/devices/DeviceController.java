@@ -31,10 +31,12 @@ public class DeviceController {
     @DeleteMapping("/token")
     public ResponseEntity<Void> removeToken(
         Authentication auth,
-        @RequestBody DeviceTokenRequest request
+        @RequestBody(required = false) DeviceTokenRequest request
     ) {
         log.info("devices removeToken userId={}", auth.getName());
-        service.removeToken(request.fcmToken());
+        if (request != null && request.fcmToken() != null && !request.fcmToken().isBlank()) {
+            service.removeTokenForUser(auth.getName(), request.fcmToken());
+        }
         return ResponseEntity.noContent().build();
     }
 

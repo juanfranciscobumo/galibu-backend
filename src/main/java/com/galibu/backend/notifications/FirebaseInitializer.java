@@ -60,7 +60,7 @@ public class FirebaseInitializer {
             FirebaseApp.initializeApp(options);
             log.info("[FCM] Firebase Admin SDK inicializado correctamente. Push habilitado.");
         } catch (Exception e) {
-            log.error("[FCM] Error inicializando Firebase Admin SDK: {}", e.getMessage(), e);
+            log.error("[FCM] Error inicializando Firebase Admin SDK: {}", e.getClass().getSimpleName());
         }
     }
 }

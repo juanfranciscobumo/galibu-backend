@@ -11,7 +11,7 @@
 set -euo pipefail
 
 LOCAL_DB=galibu
-LOCAL_ROOT_PASS=galibu_root_2026
+LOCAL_ROOT_PASS="${LOCAL_DB_ROOT_PASSWORD:-}"
 
 if [ "${CONFIRM:-}" != "YES" ]; then
   echo "Modo seguro: exporta CONFIRM=YES para ejecutar la purga."

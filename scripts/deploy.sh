@@ -13,10 +13,20 @@ APP_DIR="${HOME}/galibu-backend"
 cd "$APP_DIR"
 
 MYSQL_IMAGE=docker.io/library/mysql:8.4
-LOCAL_DB=galibu
-LOCAL_USER=galibu
-LOCAL_PASS=galibu_local_2026
-LOCAL_ROOT_PASS=galibu_root_2026
+LOCAL_DB="${LOCAL_DB_NAME:-galibu}"
+
+# Leer credenciales de .env sin incrustarlas en Git. Si se crea una BD nueva
+# sin valores, generar secretos aleatorios; el contenedor existente no cambia.
+env_value() {
+  if [ ! -f .env ]; then return 0; fi
+  grep -E "^$1=" .env 2>/dev/null | head -n1 | cut -d= -f2- || true
+}
+
+LOCAL_USER="${LOCAL_DB_USER:-$(env_value DB_USER)}"
+LOCAL_USER="${LOCAL_USER:-galibu}"
+LOCAL_PASS="${LOCAL_DB_PASSWORD:-$(env_value DB_PASSWORD)}"
+LOCAL_PASS="${LOCAL_PASS:-$(openssl rand -hex 24)}"
+LOCAL_ROOT_PASS="${LOCAL_DB_ROOT_PASSWORD:-$(openssl rand -hex 24)}"
 
 # ---------- 1. Limpieza de espacio (no toca volúmenes ni imágenes en uso) ----------
 echo "Limpiando espacio..."
@@ -48,7 +58,7 @@ fi
 
 echo "Esperando a MySQL..."
 for _ in $(seq 1 60); do
-  if sudo podman exec galibu-db mysqladmin ping -uroot -p"$LOCAL_ROOT_PASS" >/dev/null 2>&1; then
+  if sudo podman exec galibu-db mysqladmin ping >/dev/null 2>&1; then
     echo "MySQL listo"
     break
   fi

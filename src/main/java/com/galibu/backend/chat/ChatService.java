@@ -95,7 +95,11 @@ public class ChatService {
         m.setSenderId(uid);
         m.setSenderName(user.getName());
         m.setText(req.getText());
-        m.setType(req.getType() == null || req.getType().isBlank() ? "text" : req.getType());
+        String type = req.getType() == null || req.getType().isBlank() ? "text" : req.getType().trim().toLowerCase();
+        if (!"text".equals(type) && !"image".equals(type)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo de mensaje no permitido");
+        }
+        m.setType(type);
         m.setTimestamp(System.currentTimeMillis());
         m.setRead(false);
         ChatMessage saved = messages.save(m);
@@ -152,7 +156,12 @@ public class ChatService {
         if (!m.getJobId().equals(jobId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Mensaje no existe");
         }
-        // Solo el autor (o un participante) puede borrar; aquí permitimos a participantes.
+        if ("system".equals(m.getSenderId()) || !uid.equals(m.getSenderId())) {
+            // Cada usuario solo puede borrar lo que escribió; los mensajes
+            // del sistema no se eliminan. La moderación monitor no usa este API.
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Solo puedes borrar mensajes que tú enviaste");
+        }
         messages.delete(m);
     }
 }

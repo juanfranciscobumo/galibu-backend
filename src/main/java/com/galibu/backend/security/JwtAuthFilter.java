@@ -38,25 +38,20 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtService.parseValidAccessToken(token);
                 String uid = claims.getSubject();
-                // El JWT ya incluye el rol. Se usa directamente para evitar una
-                // consulta a la base de datos en cada request (latencia). Solo se
-                // consulta la BD si el token no trae rol (tokens antiguos).
-                String role = claims.get("role", String.class);
-                if (role == null || role.isBlank()) {
-                    try {
-                        User user = users.findById(uid).orElse(null);
-                        if (user != null) {
-                            role = user.getRole();
-                        }
-                    } catch (Exception ignored) {
-                    }
+                Integer tokenVersion = claims.get("ver", Integer.class);
+                User user = users.findById(uid).orElse(null);
+                int currentVersion = user == null ? -1 : user.getTokenVersion();
+                if (user == null || tokenVersion == null || tokenVersion != currentVersion) {
+                    SecurityContextHolder.clearContext();
+                } else {
+                    // La autorización crítica se relee en servicios; el claim
+                    // de rol se mantiene por compatibilidad, pero no basta.
+                    String role = user.getRole();
+                    var authorities = List.<SimpleGrantedAuthority>of(
+                        new SimpleGrantedAuthority("ROLE_" + role));
+                    var auth = new UsernamePasswordAuthenticationToken(uid, null, authorities);
+                    SecurityContextHolder.getContext().setAuthentication(auth);
                 }
-                var authorities = role == null
-                    ? List.<SimpleGrantedAuthority>of()
-                    : List.of(new SimpleGrantedAuthority("ROLE_" + role));
-                var auth = new UsernamePasswordAuthenticationToken(
-                    uid, null, authorities);
-                SecurityContextHolder.getContext().setAuthentication(auth);
             } catch (Exception ex) {
                 SecurityContextHolder.clearContext();
             }

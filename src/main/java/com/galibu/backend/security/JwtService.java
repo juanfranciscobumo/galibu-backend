@@ -23,18 +23,26 @@ public class JwtService {
         @Value("${app.jwt.access-minutes:60}") long accessMinutes,
         @Value("${app.jwt.refresh-days:30}") long refreshDays
     ) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("app.jwt.secret / JWT_SECRET debe ser aleatorio y tener al menos 32 bytes");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.accessMinutes = accessMinutes;
         this.refreshDays = refreshDays;
     }
 
     public String generateAccessToken(String userId, String email, String role) {
+        return generateAccessToken(userId, email, role, 0);
+    }
+
+    public String generateAccessToken(String userId, String email, String role, int tokenVersion) {
         Instant now = Instant.now();
         return Jwts.builder()
             .subject(userId)
             .claim("email", email)
             .claim("role", role)
             .claim("typ", "access")
+            .claim("ver", tokenVersion)
             .issuedAt(Date.from(now))
             .expiration(Date.from(now.plusSeconds(accessMinutes * 60)))
             .signWith(key)
@@ -42,10 +50,15 @@ public class JwtService {
     }
 
     public String generateRefreshToken(String userId) {
+        return generateRefreshToken(userId, 0);
+    }
+
+    public String generateRefreshToken(String userId, int tokenVersion) {
         Instant now = Instant.now();
         return Jwts.builder()
             .subject(userId)
             .claim("typ", "refresh")
+            .claim("ver", tokenVersion)
             .issuedAt(Date.from(now))
             .expiration(Date.from(now.plusSeconds(refreshDays * 24 * 60 * 60)))
             .signWith(key)

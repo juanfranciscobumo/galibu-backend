@@ -101,6 +101,9 @@ public class User {
     @Column(name = "accepted_terms", nullable = false)
     private boolean acceptedTerms = false;
 
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 0;
+
     @Column(name = "created_at", nullable = false)
     private long createdAt;
 

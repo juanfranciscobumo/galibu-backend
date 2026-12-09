@@ -156,6 +156,7 @@
     </div>
 
     <button type="submit">Entrar</button>
+    <input type="hidden" name="_csrf" id="csrf">
 
     <p class="foot">
       Acceso restringido · credenciales configurables en <code>application.yml</code>
@@ -165,6 +166,13 @@
 
 <script>
   (function () {
+    // CSRF token de Spring Security (XSRF-TOKEN cookie) para form login.
+    var csrfMatch = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+    var csrfField = document.getElementById('csrf');
+    if (csrfMatch && csrfField) {
+      csrfField.value = decodeURIComponent(csrfMatch[1]);
+    }
+
     var params = new URLSearchParams(location.search);
     if (params.has('error')) document.getElementById('errorBanner').classList.add('show');
     if (params.has('logout')) document.getElementById('logoutBanner').classList.add('show');

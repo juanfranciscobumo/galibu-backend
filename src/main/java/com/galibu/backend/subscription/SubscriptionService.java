@@ -102,6 +102,11 @@ public class SubscriptionService {
     @Transactional
     public SubscriptionDto activate(String uid, String plan, String boldOrderId, double amount) {
         String normalizedPlan = normalizePlan(plan);
+        double expectedAmount = priceFor(normalizedPlan);
+        if (Math.abs(amount - expectedAmount) > 0.0001) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "El importe pagado no coincide con el plan Bues Pro.");
+        }
         if (boldOrderId != null
             && subscriptions.findByBoldOrderId(boldOrderId).isPresent()) {
             // Idempotente: el polling y el webhook pueden confirmar el mismo pago.

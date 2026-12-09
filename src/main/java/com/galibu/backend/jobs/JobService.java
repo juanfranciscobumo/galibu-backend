@@ -11,9 +11,11 @@ import com.galibu.backend.users.UserRepository;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Random;
+import java.security.SecureRandom;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +23,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class JobService {
+
+    private static final int MAX_START_SERVICE_ATTEMPTS = 5;
+    private static final long START_SERVICE_WINDOW_MS = 15 * 60 * 1000L;
+    private final ConcurrentMap<String, List<Long>> startServiceAttempts = new ConcurrentHashMap<>();
 
     private final JobRepository jobs;
     private final UserRepository users;
@@ -134,7 +140,7 @@ public class JobService {
         job.setProHourlyRate(req.getProHourlyRate());
         job.setSource(normalizeSource(req.getSource()));
         // Código de verificación de 6 dígitos para iniciar el servicio.
-        job.setVerificationCode(String.format("%06d", new Random().nextInt(1000000)));
+        job.setVerificationCode(String.format("%06d", new SecureRandom().nextInt(1000000)));
         job.setPhotos(req.getPhotos());
         if (req.getProfessionalId() != null && !req.getProfessionalId().isBlank()) {
             if (uid.equals(req.getProfessionalId())) {
@@ -147,9 +153,8 @@ public class JobService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El asignado no es profesional");
             }
             job.setProfessionalId(pro.getId());
-            job.setProfessionalName(
-                req.getProfessionalName() == null || req.getProfessionalName().isBlank()
-                    ? pro.getName() : req.getProfessionalName());
+            // No confiar en nombre enviado por el cliente; usar datos verificados del profesional.
+            job.setProfessionalName(pro.getName());
             job.setStatus("NEGOTIATING");
         }
         Job saved = jobs.save(job);
@@ -387,6 +392,9 @@ public class JobService {
             || "IN_PROGRESS".equals(job.getStatus()) || "EN_PROGRESO".equals(job.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede cancelar un servicio en progreso o ya cerrado");
         }
+        if (reason != null && reason.length() > 500) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El motivo no puede superar 500 caracteres");
+        }
         String previousStatus = job.getStatus();
         User actor = findUserOr404(uid);
         job.setStatus("CANCELLED");
@@ -458,6 +466,33 @@ public class JobService {
         chat.invalidateJobCache(jobId);
     }
 
+    private void checkStartServiceRateLimit(String uid, String jobId) {
+        String key = uid + "::" + jobId;
+        long now = System.currentTimeMillis();
+        List<Long> attempts = startServiceAttempts.computeIfAbsent(key, k -> new ArrayList<>());
+        synchronized (attempts) {
+            attempts.removeIf(ts -> now - ts > START_SERVICE_WINDOW_MS);
+            if (attempts.size() >= MAX_START_SERVICE_ATTEMPTS) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Demasiados intentos de código. Inténtalo más tarde.");
+            }
+        }
+    }
+
+    private void recordStartServiceFailure(String uid, String jobId) {
+        String key = uid + "::" + jobId;
+        long now = System.currentTimeMillis();
+        List<Long> attempts = startServiceAttempts.computeIfAbsent(key, k -> new ArrayList<>());
+        synchronized (attempts) {
+            attempts.removeIf(ts -> now - ts > START_SERVICE_WINDOW_MS);
+            attempts.add(now);
+        }
+    }
+
+    private void clearStartServiceFailures(String uid, String jobId) {
+        startServiceAttempts.remove(uid + "::" + jobId);
+    }
+
     @Transactional
     public JobDto startService(String uid, String jobId, String verificationCode) {
         Job job = findOr404(jobId);
@@ -470,11 +505,14 @@ public class JobService {
         if (!"ACCEPTED".equals(job.getStatus()) && !"NEGOTIATING".equals(job.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo se puede iniciar un servicio aceptado o en negociación");
         }
-        // Validar código de verificación de 6 dígitos.
+        // Validar código de verificación de 6 dígitos con límite de intentos.
+        checkStartServiceRateLimit(uid, jobId);
         String expectedCode = job.getVerificationCode();
         if (expectedCode == null || !expectedCode.equals(verificationCode)) {
+            recordStartServiceFailure(uid, jobId);
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Código de verificación inválido");
         }
+        clearStartServiceFailures(uid, jobId);
         job.setStatus("IN_PROGRESS");
         job.setCounterOfferSender(null);
         Job saved = jobs.save(job);
@@ -490,7 +528,14 @@ public class JobService {
     @Transactional
     public JobDto finishService(String uid, String jobId, Integer stars, String comment) {
         Job job = findOr404(jobId);
-        requireParticipant(uid, job);
+        if ("COMPLETED".equals(job.getStatus())) {
+            // Cliente y profesional pueden dejar su propia calificación tras
+            // completar; no pueden repetir la acción que finaliza el servicio.
+            requireParticipant(uid, job);
+        } else {
+            // Solo el profesional asignado puede cerrar/finalizar el servicio.
+            requireAssignedProfessional(uid, job);
+        }
         if (job.getProfessionalId() == null || job.getProfessionalId().isBlank()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La solicitud aún no tiene profesional asignado");
         }
@@ -505,10 +550,9 @@ public class JobService {
             }
             return JobDto.from(findOr404(jobId), uid);
         }
-        if (!"IN_PROGRESS".equals(job.getStatus()) && !"ACCEPTED".equals(job.getStatus())
-                && !"NEGOTIATING".equals(job.getStatus())) {
+        if (!"COMPLETED".equals(job.getStatus()) && !"IN_PROGRESS".equals(job.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Solo se puede finalizar un servicio en negociación, aceptado o en progreso");
+                "Solo se puede finalizar un servicio en progreso");
         }
         job.setStatus("COMPLETED");
         job.setCounterOfferSender(null);

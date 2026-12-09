@@ -9,12 +9,12 @@ services:
     environment:
       MYSQL_DATABASE: galibu
       MYSQL_USER: galibu
-      MYSQL_PASSWORD: galibu_local_2026
-      MYSQL_ROOT_PASSWORD: galibu_root_2026
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     volumes:
       - galibu_db_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-pgalibu_root_2026"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -32,7 +32,7 @@ services:
     environment:
       - DB_URL=jdbc:mysql://db:3306/galibu?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&useUnicode=true&characterEncoding=UTF-8
       - DB_USER=galibu
-      - DB_PASSWORD=galibu_local_2026
+      - DB_PASSWORD=${DB_PASSWORD}
     depends_on:
       db:
         condition: service_healthy

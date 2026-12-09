@@ -6,6 +6,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -31,23 +34,49 @@ public class SecurityConfig {
     public SecurityFilterChain monitorFilterChain(
         HttpSecurity http,
         @Value("${app.monitor.username:monitor}") String monitorUser,
-        @Value("${app.monitor.password:galibu_monitor_2026}") String monitorPassword
+        @Value("${app.monitor.password:}") String monitorPassword,
+        @Value("${app.monitor.remember-me-key:}") String monitorRememberMeKey
     ) throws Exception {
+        String safeMonitorPassword = monitorPassword == null || monitorPassword.isBlank()
+            ? java.util.UUID.randomUUID().toString()
+            : monitorPassword;
+        String safeRememberMeKey = monitorRememberMeKey == null || monitorRememberMeKey.isBlank()
+            ? java.util.UUID.randomUUID().toString()
+            : monitorRememberMeKey;
         UserDetails user = User.withUsername(monitorUser)
-            .password(new BCryptPasswordEncoder().encode(monitorPassword))
+            .password(new BCryptPasswordEncoder().encode(safeMonitorPassword))
             .roles("MONITOR")
             .build();
         InMemoryUserDetailsManager userDetailsManager = new InMemoryUserDetailsManager(user);
         http
             .securityMatcher("/monitor/**", "/api/monitor/**")
-            .csrf(AbstractHttpConfigurer::disable)
+            .csrf(csrf -> csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()))
+            .headers(headers -> headers
+                .contentTypeOptions(Customizer.withDefaults())
+                .frameOptions(frame -> frame.deny())
+                .referrerPolicy(referrer -> referrer.policy(
+                    ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                .permissionsPolicyHeader(permissions -> permissions.policy(
+                    "camera=(), microphone=(), geolocation=(), payment=(), usb=()"))
+                .contentSecurityPolicy(csp -> csp.policyDirectives(
+                    "default-src 'self'; " +
+                    "script-src 'self' 'unsafe-inline'; " +
+                    "style-src 'self' 'unsafe-inline'; " +
+                    "img-src 'self' data: https:; " +
+                    "connect-src 'self'; " +
+                    "form-action 'self'; " +
+                    "frame-ancestors 'none'; " +
+                    "base-uri 'none'"))
+                .httpStrictTransportSecurity(hsts -> hsts
+                    .includeSubDomains(true)
+                    .maxAgeInSeconds(31536000)))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/monitor/login").permitAll()
                 .anyRequest().hasRole("MONITOR"))
             .sessionManagement(sm -> sm
                 .sessionFixation().migrateSession())
             .rememberMe(rm -> rm
-                .key("galibu-monitor-remember-me-key")
+                .key(safeRememberMeKey)
                 .tokenValiditySeconds(30 * 24 * 60 * 60)
                 .alwaysRemember(true)
                 .userDetailsService(userDetailsManager))
@@ -78,6 +107,15 @@ public class SecurityConfig {
         http
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .headers(headers -> headers
+                .contentTypeOptions(Customizer.withDefaults())
+                .frameOptions(frame -> frame.deny())
+                .referrerPolicy(referrer -> referrer.policy(
+                    ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                .httpStrictTransportSecurity(hsts -> hsts
+                    .includeSubDomains(true)
+                    .maxAgeInSeconds(31536000))
+                .cacheControl(Customizer.withDefaults()))
             .exceptionHandling(e -> e.authenticationEntryPoint((request, response, ex) -> {
                 response.setStatus(401);
                 response.setContentType("application/json;charset=UTF-8");

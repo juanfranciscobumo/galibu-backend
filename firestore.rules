@@ -57,16 +57,9 @@ service cloud.firestore {
       }
 
       match /chats/{messageId} {
-        // Tubo en tiempo real del chat app<->app. La app autentica contra el
-        // backend propio (JWT), no contra Firebase Auth, así que aquí no se
-        // puede exigir request.auth: los ids de job son UUIDs no adivinables
-        // y en escritura se valida estructura mínima y jobId de la ruta.
-        allow read: if true;
-        allow create: if request.resource.data.jobId == jobId
-          && request.resource.data.senderId is string
-          && request.resource.data.text is string;
-        allow update: if request.resource.data.jobId == jobId;
-        allow delete: if true;
+        // El chat autoritativo es backend + Room. No exponer este espejo
+        // legacy a lecturas/escrituras públicas ni permitir delete/update libres.
+        allow read, write: if false;
       }
     }
 

@@ -7,8 +7,8 @@ server:
     max-http-form-post-size: 10485760
     max-swallow-size: 10485760
   error:
-    # El monitor muestra el mensaje de error devuelto al cliente.
-    include-message: always
+    # El monitor muestra mensajes controlados; no exponer internals en error HTTP.
+    include-message: never
 
 spring:
   config:
@@ -20,13 +20,14 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/galibu?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&useUnicode=true&characterEncoding=UTF-8}
     username: ${DB_USER:galibu}
-    password: ${DB_PASSWORD:galibu_local_2026}
+    password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
   servlet:
     multipart:
       max-file-size: 10MB
       max-request-size: 10MB
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: false
@@ -41,7 +42,7 @@ spring:
 app:
   jwt:
     # Minimo 256 bits. Cambiar en produccion via variable de entorno JWT_SECRET.
-    secret: ${JWT_SECRET:dev-only-change-me-please-use-a-long-random-secret-256bit-key}
+    secret: ${JWT_SECRET}
     access-minutes: 60
     refresh-days: 30
   auth:
@@ -49,7 +50,7 @@ app:
   # Dashboard de monitoreo en http://<host>:8080/monitor
   monitor:
     username: ${MONITOR_USER:monitor}
-    password: ${MONITOR_PASSWORD:galibu_monitor_2026}
+    password: ${MONITOR_PASSWORD:}
   # Pasarela de pagos Bold (Links de Pago). Las llaves NO van en el repositorio.
   # BOLD_API_KEY: llave de identidad; BOLD_SECRET_KEY: llave secreta (webhook).
   bold:

@@ -5,6 +5,7 @@ import com.galibu.backend.jobs.dto.JobDto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.slf4j.Logger;
@@ -66,7 +67,7 @@ public class JobController {
             log.info("jobs create success userId={} jobId={}", auth.getName(), response.id);
             return response;
         } catch (Exception ex) {
-            log.warn("jobs create failed userId={} error={}", auth.getName(), ex.getMessage());
+            log.warn("jobs create failed userId={} error={}", auth.getName(), ex.getClass().getSimpleName());
             throw ex;
         }
     }
@@ -141,7 +142,7 @@ public class JobController {
     }
 
     public record StartServiceRequest(
-        @Size(min = 6, max = 6, message = "El código debe tener 6 dígitos")
+        @Pattern(regexp = "\\d{6}", message = "El código debe tener 6 dígitos")
         String verificationCode
     ) {
     }

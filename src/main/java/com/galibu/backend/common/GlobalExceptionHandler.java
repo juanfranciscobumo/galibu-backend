@@ -34,7 +34,10 @@ public class GlobalExceptionHandler {
         if (status == null) {
             status = HttpStatus.INTERNAL_SERVER_ERROR;
         }
-        return body(status, ex.getReason(), request);
+        String message = status != null && status.is5xxServerError()
+            ? "No se pudo procesar la solicitud."
+            : ex.getReason();
+        return body(status, message == null ? "No se pudo procesar la solicitud." : message, request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -48,7 +51,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(
         IllegalArgumentException ex, HttpServletRequest request
     ) {
-        return body(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
+        return body(HttpStatus.BAD_REQUEST, "Datos no válidos.", request);
     }
 
     private ResponseEntity<Map<String, Object>> body(

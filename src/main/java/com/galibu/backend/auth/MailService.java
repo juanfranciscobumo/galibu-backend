@@ -109,13 +109,13 @@ public class MailService {
                 .retrieve()
                 .toEntity(Map.class);
             if (resp.getStatusCode().is2xxSuccessful()) {
-                log.info("Resend mail sent to={} from={}", to, resendFrom);
+                log.info("Resend mail sent");
                 return true;
             }
-            log.error("Resend mail failed status={} body={} to={}", resp.getStatusCode(), resp.getBody(), to);
+            log.error("Resend mail failed status={}", resp.getStatusCode());
             return false;
         } catch (Exception ex) {
-            log.error("Resend mail exception to={} error={}", to, ex.getMessage(), ex);
+            log.error("Resend mail exception error={}", ex.getClass().getSimpleName());
             return false;
         }
     }

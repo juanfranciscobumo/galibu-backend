@@ -17,7 +17,7 @@ Variables de entorno (con default de desarrollo):
 | Variable | Default | Descripción |
 |---|---|---|
 | `DB_USER` | `galibu` | Usuario MySQL |
-| `DB_PASSWORD` | `galibu_local_2026` | Clave MySQL |
+| `DB_PASSWORD` | `<set-securely>` | Clave MySQL |
 | `JWT_SECRET` | clave de dev | **Mínimo 256 bits. Cambiar en producción** |
 | `GOOGLE_CLIENT_IDS` | client ID Android | IDs de cliente OAuth separados por coma |
 | `PORT` | `8080` | No cableado aún (usar `-Dserver.port=...` si se necesita) |
@@ -26,7 +26,7 @@ Crear la base una vez (XAMPP, root sin clave por defecto):
 
 ```sql
 CREATE DATABASE IF NOT EXISTS galibu CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'galibu'@'localhost' IDENTIFIED BY 'galibu_local_2026';
+CREATE USER IF NOT EXISTS 'galibu'@'localhost' IDENTIFIED BY '<set-securely>';
 GRANT ALL PRIVILEGES ON galibu.* TO 'galibu'@'localhost';
 FLUSH PRIVILEGES;
 ```

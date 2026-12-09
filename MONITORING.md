@@ -6,7 +6,7 @@ Dashboard interno para ver el estado del backend y de la base de datos en vivo.
 
 - URL: `http://<host-del-backend>:8080/monitor` (por ejemplo `http://192.168.1.9:8080/monitor`)
 - Usuario por defecto: `monitor`
-- Contraseña por defecto: `galibu_monitor_2026`
+- Contraseña por defecto: `<set-securely>`
 
 Se puede cambiar con variables de entorno al arrancar:
 
@@ -20,7 +20,7 @@ O en `application.yml`:
 app:
   monitor:
     username: monitor
-    password: galibu_monitor_2026
+    password: <set-securely>
 ```
 
 > Cambiar la contraseña por defecto en producción. El dashboard tiene su propia

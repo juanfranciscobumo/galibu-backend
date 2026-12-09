@@ -127,7 +127,7 @@ public class SupportService {
             );
         } catch (Exception ex) {
             // El mensaje ya quedó guardado; una push fallida no debe romper el chat.
-            log.warn("[SUPPORT] no se pudo notificar al usuario {}: {}", conversation.getUserId(), ex.getMessage());
+            log.warn("[SUPPORT] no se pudo notificar al usuario por push: {}", ex.getClass().getSimpleName());
         }
         return SupportMessageDto.from(saved);
     }

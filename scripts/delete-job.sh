@@ -9,7 +9,7 @@
 set -euo pipefail
 
 LOCAL_DB=galibu
-LOCAL_ROOT_PASS=galibu_root_2026
+LOCAL_ROOT_PASS="${LOCAL_DB_ROOT_PASSWORD:-}"
 
 JOB_ID="${1:-}"
 if [ -z "$JOB_ID" ]; then

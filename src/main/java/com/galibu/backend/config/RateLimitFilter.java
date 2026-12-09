@@ -20,6 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final int MAX_ATTEMPTS = 5;
+    private static final int FRONT_LOG_MAX_BATCHES_PER_MINUTE = 120;
     private static final long WINDOW_MS = 60_000L;
 
     private final ConcurrentHashMap<String, List<Long>> attempts = new ConcurrentHashMap<>();
@@ -31,21 +32,35 @@ public class RateLimitFilter extends OncePerRequestFilter {
         FilterChain filterChain
     ) throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (!path.equals("/api/auth/login") && !path.equals("/api/auth/register") && !path.equals("/api/auth/google")
-            && !path.equals("/api/auth/forgot-password") && !path.equals("/api/auth/reset-password")) {
+        boolean authPath = path.equals("/api/auth/login") || path.equals("/api/auth/register")
+            || path.equals("/api/auth/google") || path.equals("/api/auth/forgot-password")
+            || path.equals("/api/auth/reset-password");
+        boolean frontLogs = path.equals("/api/front-logs");
+        if (!authPath && !frontLogs) {
             filterChain.doFilter(request, response);
             return;
         }
 
+        int maxAttempts = frontLogs ? FRONT_LOG_MAX_BATCHES_PER_MINUTE : MAX_ATTEMPTS;
         String ip = getClientIp(request);
+        String attemptsKey = ip + "::" + (frontLogs ? "front-logs" : "auth");
         long now = System.currentTimeMillis();
 
-        List<Long> timestamps = attempts.computeIfAbsent(ip, k -> new ArrayList<>());
+        if (attempts.size() > 10_000) {
+            attempts.forEach((key, value) -> {
+                synchronized (value) {
+                    value.removeIf(ts -> now - ts > WINDOW_MS);
+                }
+            });
+            attempts.values().removeIf(List::isEmpty);
+        }
+
+        List<Long> timestamps = attempts.computeIfAbsent(attemptsKey, k -> new ArrayList<>());
         synchronized (timestamps) {
             // Remove expired entries
             timestamps.removeIf(ts -> now - ts > WINDOW_MS);
 
-            if (timestamps.size() >= MAX_ATTEMPTS) {
+            if (timestamps.size() >= maxAttempts) {
                 long oldest = timestamps.get(0);
                 long retryAfter = (WINDOW_MS - (now - oldest)) / 1000;
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
@@ -65,14 +80,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private String getClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) {
-            return realIp.trim();
-        }
-        return request.getRemoteAddr();
+        // No confiar en X-Forwarded-For/X-Real-IP sin proxy verificado.
+        // Configurar server.forward-headers-strategy + proxy que sobrescriba headers.
+        String remoteAddr = request.getRemoteAddr();
+        return remoteAddr == null || remoteAddr.isBlank() ? "unknown" : remoteAddr;
     }
 }

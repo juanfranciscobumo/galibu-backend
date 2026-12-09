@@ -42,6 +42,9 @@ class UserServiceTest {
     @Mock
     private com.galibu.backend.wallet.WalletTransactionRepository walletTransactions;
 
+    @Mock
+    private com.galibu.backend.devices.DeviceService devices;
+
     @InjectMocks
     private UserService service;
 

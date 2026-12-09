@@ -1,5 +1,7 @@
 package com.galibu.backend.auth;
 
+import com.galibu.backend.devices.DeviceService;
+
 import com.galibu.backend.users.User;
 import com.galibu.backend.users.UserRepository;
 import java.security.SecureRandom;
@@ -33,9 +35,11 @@ public class PasswordResetService {
     private static final long TOKEN_EXPIRY_MS = 15 * 60 * 1000L;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MAX_RETRIES = 3;
+    private static final int MAX_RESET_ATTEMPTS = 5;
 
     private final UserRepository users;
     private final PasswordResetTokenRepository tokens;
+    private final DeviceService devices;
     private final PasswordEncoder passwordEncoder;
     private final MailService mail;
     private final TransactionTemplate txTemplate;
@@ -45,10 +49,12 @@ public class PasswordResetService {
         PasswordResetTokenRepository tokens,
         PasswordEncoder passwordEncoder,
         MailService mail,
-        PlatformTransactionManager txManager
+        PlatformTransactionManager txManager,
+        DeviceService devices
     ) {
         this.users = users;
         this.tokens = tokens;
+        this.devices = devices;
         this.passwordEncoder = passwordEncoder;
         this.mail = mail;
         this.txTemplate = new TransactionTemplate(txManager);
@@ -57,29 +63,26 @@ public class PasswordResetService {
     /**
      * Solicita un código de recuperación.
      *
-     * - Si el correo no existe: error 400 "El correo no está registrado en Bues App".
-     * - Si es cuenta de Google: error 400 indicando que se gestiona desde Google.
-     * - Si SMTP no está configurado: error 503.
-     * - Si todo está bien: envía el código de 6 dígitos y responde 204.
+     * Responde igual si el correo no existe, es Google o no se puede enviar,
+     * para no revelar qué cuentas están registradas. Cuando corresponde, envía
+     * un código numérico de 6 dígitos. Código expira en 15 minutos y es de un
+     * solo uso.
      */
     public void requestReset(String rawEmail) {
         String email = rawEmail.trim().toLowerCase();
         Optional<User> maybe = users.findByEmail(email);
         if (maybe.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "El correo no está registrado en Bues App");
+            return;
         }
 
         User user = maybe.get();
         if (!"LOCAL".equals(user.getAuthProvider())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "Tu cuenta está vinculada a Google. Cambia tu contraseña desde tu cuenta de Google.");
+            return;
         }
 
-        // Fail-closed: si el correo no se puede enviar, abortamos antes de generar nada.
+        // No revelar configuración del servidor ni si la cuenta existe.
         if (!mail.isConfigured()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "El envío de correos no está configurado en este servidor.");
+            return;
         }
 
         int attempts = 0;
@@ -93,15 +96,13 @@ public class PasswordResetService {
             } catch (CannotAcquireLockException ex) {
                 attempts++;
                 if (attempts >= MAX_RETRIES) {
-                    log.error("Deadlock persistente al activar reset para email={} tras {} intentos",
-                        email, attempts);
+                    log.error("No se pudo procesar reset tras {} intentos", attempts);
                     throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                         "No se pudo procesar la solicitud. Inténtalo de nuevo más tarde.");
                 }
-                log.warn("Deadlock al activar reset para email={}, reintento {}/{}",
-                    email, attempts, MAX_RETRIES);
+                log.warn("Reintento {}/{} por bloqueo en reset", attempts, MAX_RETRIES);
                 try {
-                    Thread.sleep(50 * attempts); // backoff exponencial ligero
+                    Thread.sleep(50 * attempts); // backoff ligero
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
                     throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
@@ -112,9 +113,9 @@ public class PasswordResetService {
     }
 
     private void doRequestReset(String email) {
-        User user = users.findByEmail(email)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "El correo no está registrado en Bues App"));
+        Optional<User> userOpt = users.findByEmail(email);
+        if (userOpt.isEmpty()) return;
+        User user = userOpt.get();
 
         long now = System.currentTimeMillis();
         tokens.invalidateActiveForUser(user.getId());
@@ -127,6 +128,7 @@ public class PasswordResetService {
         token.setExpiresAt(now + TOKEN_EXPIRY_MS);
         token.setUsed(false);
         token.setCreatedAt(now);
+        token.setFailedAttempts(0);
         tokens.save(token);
         try {
             mail.sendPasswordResetCode(email, code);
@@ -153,12 +155,23 @@ public class PasswordResetService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código inválido o expirado"));
 
         if (!passwordEncoder.matches(code, token.getTokenHash())) {
+            int failedAttempts = token.getFailedAttempts() + 1;
+            token.setFailedAttempts(failedAttempts);
+            if (failedAttempts >= MAX_RESET_ATTEMPTS) {
+                token.setUsed(true); // Bloquea el código tras demasiados intentos.
+                tokens.save(token);
+                tokens.invalidateActiveForUser(maybe.get().getId());
+            } else {
+                tokens.save(token);
+            }
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código inválido o expirado");
         }
 
         User user = maybe.get();
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setTokenVersion(user.getTokenVersion() + 1);
         users.save(user);
         tokens.invalidateActiveForUser(user.getId());
+        devices.removeUserTokens(user.getId());
     }
 }

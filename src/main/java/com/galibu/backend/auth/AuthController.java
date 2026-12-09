@@ -7,7 +7,9 @@ import com.galibu.backend.auth.dto.LoginRequest;
 import com.galibu.backend.auth.dto.RefreshRequest;
 import com.galibu.backend.auth.dto.RegisterRequest;
 import com.galibu.backend.auth.dto.ResetPasswordRequest;
+import com.galibu.backend.devices.DeviceService;
 import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -40,7 +42,7 @@ public class AuthController {
             log.info("auth register success");
             return response;
         } catch (Exception ex) {
-            log.warn("auth register failed error={}", ex.getMessage());
+            log.warn("auth register failed error={}", ex.getClass().getSimpleName());
             throw ex;
         }
     }
@@ -53,7 +55,7 @@ public class AuthController {
             log.info("auth login success");
             return response;
         } catch (Exception ex) {
-            log.warn("auth login failed error={}", ex.getMessage());
+            log.warn("auth login failed error={}", ex.getClass().getSimpleName());
             throw ex;
         }
     }
@@ -66,9 +68,17 @@ public class AuthController {
             log.info("auth loginWithGoogle success");
             return response;
         } catch (Exception ex) {
-            log.warn("auth loginWithGoogle failed error={}", ex.getMessage());
+            log.warn("auth loginWithGoogle failed error={}", ex.getClass().getSimpleName());
             throw ex;
         }
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(Authentication auth, DeviceService devices) {
+        log.info("auth logout");
+        authService.logout(auth.getName());
+        devices.removeUserTokens(auth.getName());
     }
 
     @PostMapping("/refresh")
@@ -80,16 +90,16 @@ public class AuthController {
     @PostMapping("/forgot-password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        log.info("auth forgotPassword email={}", request.email);
+        log.info("auth forgotPassword");
         passwordResetService.requestReset(request.email);
-        log.info("auth forgotPassword sent email={}", request.email);
+        log.info("auth forgotPassword sent");
     }
 
     @PostMapping("/reset-password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        log.info("auth resetPassword email={}", request.email);
+        log.info("auth resetPassword");
         passwordResetService.resetPassword(request.email, request.code, request.newPassword);
-        log.info("auth resetPassword success email={}", request.email);
+        log.info("auth resetPassword success");
     }
 }

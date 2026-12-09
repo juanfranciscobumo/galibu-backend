@@ -11,7 +11,7 @@ set -euo pipefail
 BACKUP_DIR="${HOME}/galibu-backups"
 KEEP=14
 LOCAL_DB=galibu
-LOCAL_ROOT_PASS=galibu_root_2026
+LOCAL_ROOT_PASS="${LOCAL_DB_ROOT_PASSWORD:-}"
 MYSQL_IMAGE=docker.io/library/mysql:8.4
 
 mkdir -p "$BACKUP_DIR"

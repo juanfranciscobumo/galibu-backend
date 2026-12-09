@@ -15,6 +15,9 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> 
 
     void deleteByFcmToken(String fcmToken);
 
+    /** Revoca todos los dispositivos del usuario (logout/delete/password reset). */
+    void deleteByUserId(String userId);
+
     /**
      * Registro idempotente por token. Un mismo dispositivo puede iniciar sesión
      * con cuentas distintas: el token debe reasignarse al último usuario en vez
