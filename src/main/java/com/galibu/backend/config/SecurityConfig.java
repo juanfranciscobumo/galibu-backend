@@ -8,6 +8,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -35,7 +37,8 @@ public class SecurityConfig {
         HttpSecurity http,
         @Value("${app.monitor.username:monitor}") String monitorUser,
         @Value("${app.monitor.password:}") String monitorPassword,
-        @Value("${app.monitor.remember-me-key:}") String monitorRememberMeKey
+        @Value("${app.monitor.remember-me-key:}") String monitorRememberMeKey,
+        @Value("${SESSION_COOKIE_SECURE:false}") boolean sessionCookieSecure
     ) throws Exception {
         String safeMonitorPassword = monitorPassword == null || monitorPassword.isBlank()
             ? java.util.UUID.randomUUID().toString()
@@ -48,9 +51,18 @@ public class SecurityConfig {
             .roles("MONITOR")
             .build();
         InMemoryUserDetailsManager userDetailsManager = new InMemoryUserDetailsManager(user);
+        CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfTokenRepository.setCookieCustomizer(cookie -> cookie
+            .sameSite("Strict")
+            .secure(sessionCookieSecure));
         http
             .securityMatcher("/monitor/**", "/api/monitor/**")
-            .csrf(csrf -> csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()))
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(csrfTokenRepository)
+                // Form `_csrf` + XSRF-TOKEN raw + X-XSRF-TOKEN usan token bruto.
+                // XOR sólo si renderizado `_csrf` enmascarado server-side.
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+            .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
             .headers(headers -> headers
                 .contentTypeOptions(Customizer.withDefaults())
                 .frameOptions(frame -> frame.deny())
