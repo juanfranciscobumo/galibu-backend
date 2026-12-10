@@ -124,8 +124,19 @@ public class SecurityConfig {
                     "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Autenticación requerida\"}");
             }))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/**", "/api/geo/**", "/api/front-logs",
-                    "/api/wallet/bold/webhook", "/actuator/health", "/", "/error")
+                .requestMatchers(
+                    "/api/auth/register",
+                    "/api/auth/login",
+                    "/api/auth/google",
+                    "/api/auth/refresh",
+                    "/api/auth/forgot-password",
+                    "/api/auth/reset-password",
+                    "/api/geo/**",
+                    "/api/front-logs",
+                    "/api/wallet/bold/webhook",
+                    "/actuator/health",
+                    "/",
+                    "/error")
                 .permitAll()
                 .anyRequest().authenticated())
             .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)

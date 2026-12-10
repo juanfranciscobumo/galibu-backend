@@ -416,6 +416,7 @@
     <button class="btn" id="pauseBtn">Pausar</button>
     <button class="btn" id="resetBtn">Reiniciar métricas</button>
     <form class="inline" method="post" action="/monitor/logout">
+      <input type="hidden" name="_csrf" id="logoutCsrf">
       <button class="btn" type="submit">Salir</button>
     </form>
   </div>
@@ -1159,6 +1160,13 @@
     var match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
     return match ? match[1] : '';
   }
+
+  // CSRF también para logout POST, no solo para API fetch.
+  (function () {
+    var logoutCsrf = document.getElementById('logoutCsrf');
+    var token = readCookie('XSRF-TOKEN');
+    if (logoutCsrf && token) logoutCsrf.value = decodeURIComponent(token);
+  })();
 
   function csrfHeaders(headers) {
     var out = Object.assign({}, headers || {});
