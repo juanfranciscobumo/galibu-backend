@@ -21,11 +21,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 
 /**
- * Envío de correos: SMTP (local) + Resend HTTPS (Render).
+ * Envío de correos: SMTP (local) + Resend HTTPS (OCI VM).
  *
- * Render bloquea SMTP saliente (puerto 587) -> MailConnectException /
- * SocketTimeoutException. Por eso, si existe RESEND_API_KEY se envía por
- * HTTPS (443) vía Resend. Si no, se usa SMTP (úntil se configure Resend).
+ * Si SMTP saliente no está disponible, si existe RESEND_API_KEY se envía por
+ * HTTPS (443) vía Resend. Si no, se usa SMTP. Cualquiera que sea el proveedor,
+ * `isConfigured` no permite reportar éxito sin SMTP o Resend configurado.
  *
  * Fail-closed: si ni SMTP ni Resend están configurados, /forgot-password
  * responde 503 en lugar de fingir que envió el código.
@@ -80,7 +80,7 @@ public class MailService {
             "Este código vence en 15 minutos. Si no solicitaste este cambio, puedes ignorar este correo.\n\n" +
             "El equipo de Bues App";
 
-        // Render: SMTP bloqueado -> usar HTTPS Resend si está configurado.
+        // Preferir HTTPS Resend si está configurado; respaldo SMTP.
         if (isResendConfigured()) {
             if (sendViaResend(to.trim().toLowerCase(), subject, body)) {
                 return;
@@ -147,13 +147,11 @@ public class MailService {
         message.setText(body);
         try {
             sender.send(message);
-            log.info("SMTP mail sent to={} host={} port={} from={}", to, host, port, from);
+            log.info("SMTP mail sent");
         } catch (RuntimeException ex) {
-            // Conexión a smtp.gmail.com:587 bloqueada en Render -> timeout 10000.
-            log.error("SMTP mail failed to={} host={} port={} from={} username={} error={}",
-                to, host, port, from, username, ex.getMessage(), ex);
+            log.error("SMTP mail failed error={}", ex.getClass().getSimpleName());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "No se pudo enviar el correo de recuperación. Inténtalo de nuevo más tarde.", ex);
+                "No se pudo enviar el correo de recuperación. Inténtalo de nuevo más tarde.");
         }
     }
 }

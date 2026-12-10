@@ -16,9 +16,9 @@ import org.springframework.stereotype.Component;
 /**
  * Inicializa Firebase Admin SDK si se dispone de credenciales de servicio.
  *
- * Configuración (Render / .env):
+ * Configuración (OCI VM + Podman + .env):
  *  - FIREBASE_SERVICE_ACCOUNT_JSON: contenido completo del service-account.json
- *    (recomendado en Render, como secret).
+ *    (recomendado en OCI + Podman como secret).
  *  - FIREBASE_SERVICE_ACCOUNT_PATH: ruta a un archivo service-account.json
  *    (alternativa para desarrollo local).
  *
