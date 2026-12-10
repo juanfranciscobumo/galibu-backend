@@ -1,6 +1,7 @@
 package com.galibu.backend.notifications;
 
 import com.google.auth.oauth2.GoogleCredentials;
+import com.google.auth.oauth2.ServiceAccountCredentials;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import jakarta.annotation.PostConstruct;
@@ -35,6 +36,12 @@ public class FirebaseInitializer {
     @Value("${FIREBASE_SERVICE_ACCOUNT_PATH:}")
     private String serviceAccountPath;
 
+    @Value("${FIREBASE_PROJECT_ID:}")
+    private String projectId;
+
+    @Value("${FIREBASE_STORAGE_BUCKET:}")
+    private String storageBucket;
+
     @PostConstruct
     public void init() {
         if (!FirebaseApp.getApps().isEmpty()) {
@@ -50,17 +57,26 @@ public class FirebaseInitializer {
             }
 
             if (credentials == null) {
-                log.warn("[FCM] Sin credenciales de servicio: push deshabilitado (polling de respaldo).");
+                log.warn("[FIREBASE] Sin credenciales de servicio: Firebase Storage + push deshabilitados.");
                 return;
             }
 
-            FirebaseOptions options = FirebaseOptions.builder()
-                .setCredentials(credentials)
-                .build();
-            FirebaseApp.initializeApp(options);
-            log.info("[FCM] Firebase Admin SDK inicializado correctamente. Push habilitado.");
+            FirebaseOptions.Builder optionsBuilder = FirebaseOptions.builder()
+                .setCredentials(credentials);
+            if (projectId != null && !projectId.isBlank()) {
+                optionsBuilder.setProjectId(projectId.trim());
+            } else if (credentials instanceof ServiceAccountCredentials serviceAccountCredentials
+                && serviceAccountCredentials.getProjectId() != null
+                && !serviceAccountCredentials.getProjectId().isBlank()) {
+                optionsBuilder.setProjectId(serviceAccountCredentials.getProjectId().trim());
+            }
+            if (storageBucket != null && !storageBucket.isBlank()) {
+                optionsBuilder.setStorageBucket(storageBucket.trim());
+            }
+            FirebaseApp.initializeApp(optionsBuilder.build());
+            log.info("[FIREBASE] Firebase Admin SDK inicializado correctamente. Storage + push habilitados.");
         } catch (Exception e) {
-            log.error("[FCM] Error inicializando Firebase Admin SDK: {}", e.getClass().getSimpleName());
+            log.error("[FIREBASE] Error inicializando Firebase Admin SDK: {}", e.getClass().getSimpleName());
         }
     }
 }

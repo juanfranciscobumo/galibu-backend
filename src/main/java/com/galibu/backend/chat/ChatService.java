@@ -99,6 +99,7 @@ public class ChatService {
         if (!"text".equals(type) && !"image".equals(type)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo de mensaje no permitido");
         }
+        if ("image".equals(type)) validateImageUrl(jobId, req.getText());
         m.setType(type);
         m.setTimestamp(System.currentTimeMillis());
         m.setRead(false);
@@ -112,6 +113,29 @@ public class ChatService {
                 user.getName() + ": " + preview, jobId);
         }
         return ChatMessageDto.from(saved);
+    }
+
+    /**
+     * Las imágenes solo pueden referenciar objetos `chat_images` subidos por
+     * POST /api/storage/upload para esta misma conversación. Rechazar base64,
+     * content://, file://, HTTP externo y URLs Firebase ajenas o inexistentes
+     * evita hotlinks y que un cliente componga mensajes con imágenes arbitrarias.
+     */
+    private static void validateImageUrl(String jobId, String raw) {
+        String value = raw == null ? "" : raw.trim();
+        String bucketPrefix = "https://firebasestorage.googleapis.com/v0/b/";
+        if (!value.startsWith(bucketPrefix)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "URL de imagen no permitida");
+        }
+        int bucketEnd = value.indexOf('/', bucketPrefix.length());
+        if (bucketEnd <= bucketPrefix.length()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "URL de imagen no permitida");
+        }
+        String objectAndQuery = value.substring(bucketEnd + 1);
+        String expectedObjectPrefix = "o/chat_images%2F" + jobId + "_";
+        if (!objectAndQuery.startsWith(expectedObjectPrefix)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Imagen no pertenece a esta conversación");
+        }
     }
 
     /**

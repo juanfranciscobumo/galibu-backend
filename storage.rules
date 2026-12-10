@@ -1,0 +1,14 @@
+rules_version = '2';
+
+// Fotos no son públicas ni pueden subirse desde clientes Firebase.
+// Las subidas pasan por POST /api/storage/upload autenticado (backend-issued).
+// Las descargas usan URLs Firebase con token `firebaseStorageDownloadTokens`
+// generadas exclusivamente por FirebaseStorageService; no hay listing público,
+// lectura/write directa, SVG/ejecutables ni acceso `if true`.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

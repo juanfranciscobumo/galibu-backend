@@ -143,13 +143,37 @@ estado válidos (`403` ajeno, `404` inexistente, `409` estado inválido).
 
 ## Firebase (lo que queda)
 
-`firestore.rules`, `firestore.indexes.json`, `firebase.json` y `.firebaserc`
-viven aquí (alcance backend/infra). Desplegar reglas/índices desde esta carpeta:
+`firestore.rules`, `firestore.indexes.json`, `storage.rules`, `firebase.json` y
+`.firebaserc` viven aquí (alcance backend/infra). Desplegar reglas/índices desde
+esta carpeta:
 
 ```bat
 firebase deploy --only firestore:rules
 firebase deploy --only firestore:indexes
+firebase deploy --only storage
 ```
 
-Alcance actual: `jobs/{id}/chats` + `typing` (tiempo real), Storage (blobs),
-FCM (push, envío desde backend en F3). El resto de colecciones se apagan en F4.
+**Firestore `deny-all`.** Backend + Room son autoritativos.
+
+**Firebase Storage `deny-all`.** Las imágenes no se suben ni se leen sin reglas
+especiales desde clientes Firebase. Toda subida autenticada pasa por
+`POST /api/storage/upload`, con `kind=profile|work|chat`, imagen `JPEG/PNG/WebP`,
+máximo `10 MB`, contenido verificado server-side, paths seguros y `Content-Type`
+real. Chat verifica `jobId`, participación y que la imagen pertenezca a esa
+conversación. Firebase Admin sube server-side y devuelve una URL por objeto con
+token de descarga aleatorio; no hay listing público. `firebaseStorageDownloadTokens`
+sólo lo crea `FirebaseStorageService`. **Quien posea una URL con token puede
+descargar ese objeto**; no recibir URLs implica no acceso por listing/rules, pero
+una vez compartida la URL permanece válida hasta revocar el token.
+
+Variables de producción:
+
+```text
+FIREBASE_SERVICE_ACCOUNT_JSON=<service-account-json>
+FIREBASE_STORAGE_BUCKET=<bucket-name>
+FIREBASE_PROJECT_ID=<project-id-optional>
+```
+
+Alcance actual: Storage (fotos perfil/trabajo/chat/solicitud) + FCM
+(backend-issued push); recuperación de contraseña usa Firebase Auth. No usar
+`base64`, `content://`, `file://`, `http` originales ni imágenes de relleno.
