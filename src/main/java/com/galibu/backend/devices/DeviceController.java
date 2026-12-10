@@ -23,8 +23,21 @@ public class DeviceController {
         Authentication auth,
         @RequestBody DeviceTokenRequest request
     ) {
-        log.info("devices registerToken userId={} platform={}", auth.getName(), request.platform());
-        service.registerToken(auth.getName(), request.fcmToken(), request.platform());
+        if (request == null || request.fcmToken() == null || request.fcmToken().isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        String token = request.fcmToken().trim();
+        if (token.length() > 255) {
+            return ResponseEntity.badRequest().build();
+        }
+        String platform = request.platform() == null || request.platform().isBlank()
+            ? "ANDROID"
+            : request.platform().trim().toUpperCase();
+        if (!"ANDROID".equals(platform) && !"IOS".equals(platform) && !"WEB".equals(platform)) {
+            return ResponseEntity.badRequest().build();
+        }
+        log.info("devices registerToken userId={} platform={}", auth.getName(), platform);
+        service.registerToken(auth.getName(), token, platform);
         return ResponseEntity.ok().build();
     }
 
