@@ -28,8 +28,10 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
   servlet:
     multipart:
+      # Cada imagen puede ser de hasta 10 MB; una carga `/upload-multiple`
+      # puede contener varias partes. El backend sigue validando por archivo.
       max-file-size: 10MB
-      max-request-size: 10MB
+      max-request-size: 50MB
   jpa:
     open-in-view: false
     hibernate:

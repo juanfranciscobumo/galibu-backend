@@ -65,6 +65,28 @@ class StorageControllerTest {
     }
 
     @Test
+    void workUploadMultipleAcceptsSeveralImagesAndBuildsUniqueSafePaths() {
+        mockSuccessfulUpload();
+        List<StorageController.UploadResponse> responses =
+            controller.uploadMultiple(auth, "work", List.of(png(), png(), png()), "portfolio", null, null);
+
+        assertThat(responses).hasSize(3);
+        verify(storage).uploadImage(
+            eq("work_photos/user-1_portfolio_0.png"), any(byte[].class), eq("image/png"));
+        verify(storage).uploadImage(
+            eq("work_photos/user-1_portfolio_1.png"), any(byte[].class), eq("image/png"));
+        verify(storage).uploadImage(
+            eq("work_photos/user-1_portfolio_2.png"), any(byte[].class), eq("image/png"));
+    }
+
+    @Test
+    void uploadMultipleRejectsEmptySelection() {
+        assertThatThrownBy(() -> controller.uploadMultiple(auth, "work", List.of(), null, null, null))
+            .isInstanceOf(ResponseStatusException.class);
+        verify(storage, never()).uploadImage(anyString(), any(byte[].class), anyString());
+    }
+
+    @Test
     void chatUploadRequiresRealJobAndParticipantAndBuildsSafeChatPath() {
         mockSuccessfulUpload();
         Job job = new Job();

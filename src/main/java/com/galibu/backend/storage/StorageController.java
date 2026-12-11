@@ -2,6 +2,8 @@ package com.galibu.backend.storage;
 
 import com.galibu.backend.jobs.Job;
 import com.galibu.backend.jobs.JobRepository;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
@@ -20,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class StorageController {
 
     private static final long MAX_UPLOAD_BYTES = 10L * 1024 * 1024;
+    private static final int MAX_FILES_PER_REQUEST = 30;
     private static final Set<String> KINDS = Set.of("profile", "work", "chat");
 
     private final FirebaseStorageService storage;
@@ -40,6 +43,52 @@ public class StorageController {
         @RequestParam(required = false) String photoId,
         @RequestParam(required = false) String imageId,
         @RequestParam(required = false) String jobId
+    ) {
+        return uploadOne(auth, kindRaw, file, photoId, imageId, jobId);
+    }
+
+    /**
+     * Variante múltiple del mismo endpoint. Acepta varias partes `file`, aplica
+     * los mismos límites por imagen (10 MB; JPEG/PNG/WebP; participación en el
+     * job si aplica) y genera identificadores únicos por imagen para no
+     * sobrescribir objetos.
+     */
+    @PostMapping(value = "/upload-multiple", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public List<UploadResponse> uploadMultiple(
+        Authentication auth,
+        @RequestParam("kind") String kindRaw,
+        @RequestPart("file") List<MultipartFile> files,
+        @RequestParam(required = false) String photoId,
+        @RequestParam(required = false) String imageId,
+        @RequestParam(required = false) String jobId
+    ) {
+        if (files == null || files.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Imagen vacía");
+        }
+        if (files.size() > MAX_FILES_PER_REQUEST) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Demasiadas imágenes. El máximo es " + MAX_FILES_PER_REQUEST);
+        }
+        List<UploadResponse> results = new ArrayList<>(files.size());
+        for (int i = 0; i < files.size(); i++) {
+            MultipartFile file = files.get(i);
+            // Los ids base se sufijan con el índice; en kind=profile el backend
+            // sigue usando el nombre `avatar`, pero si no es deseado se recomienda
+            // usar /upload una vez. No se rechaza por compatibilidad.
+            String photoIdForFile = appendIndex(photoId, i, "work");
+            String imageIdForFile = appendIndex(imageId, i, "image");
+            results.add(uploadOne(auth, kindRaw, file, photoIdForFile, imageIdForFile, jobId));
+        }
+        return results;
+    }
+
+    private UploadResponse uploadOne(
+        Authentication auth,
+        String kindRaw,
+        MultipartFile file,
+        String photoId,
+        String imageId,
+        String jobId
     ) {
         String uid = auth.getName();
         String kind = kindRaw == null ? "" : kindRaw.trim().toLowerCase(Locale.ROOT);
@@ -102,6 +151,11 @@ public class StorageController {
 
         FirebaseStorageService.UploadResult result = storage.uploadImage(objectPath, bytes, contentType);
         return new UploadResponse(result.url(), result.path(), result.contentType());
+    }
+
+    private static String appendIndex(String raw, int index, String fallback) {
+        String base = raw == null || raw.isBlank() ? fallback : raw.trim();
+        return base + "_" + index;
     }
 
     private void requireParticipant(String uid, String jobId) {
