@@ -86,7 +86,7 @@ public class FrontLogStore {
         int limit
     ) {
         String wantedLevel = level == null ? "ALL" : level.trim().toUpperCase(Locale.ROOT);
-        String wantedApp = app == null ? "ALL" : app.trim().toLowerCase(Locale.ROOT);
+        String wantedApp = app == null ? "all" : app.trim().toLowerCase(Locale.ROOT);
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         String wantedUser = userId == null ? "" : userId.trim().toLowerCase(Locale.ROOT);
         String wantedDevice = device == null ? "" : device.trim().toLowerCase(Locale.ROOT);
@@ -102,40 +102,18 @@ public class FrontLogStore {
         List<Entry> copy = new ArrayList<>(entries);
         for (int i = copy.size() - 1; i >= 0 && out.size() < max; i--) {
             Entry entry = copy.get(i);
-            if (!levelMatches(wantedLevel, entry.level)) {
-                continue;
-            }
+            if (!levelMatches(wantedLevel, entry.level)) continue;
             if (!wantedApp.isEmpty() && !"all".equals(wantedApp)
-                && !wantedApp.equals(entry.app.toLowerCase(Locale.ROOT))) {
-                continue;
-            }
-            if (!needle.isEmpty() && !entry.matches(needle)) {
-                continue;
-            }
-            if (!wantedUser.isEmpty() && !wantedUser.equals(entry.userId.toLowerCase(Locale.ROOT))) {
-                continue;
-            }
-            if (!wantedDevice.isEmpty() && !wantedDevice.equals(entry.device.toLowerCase(Locale.ROOT))) {
-                continue;
-            }
-            if (!wantedBrand.isEmpty() && !brandOf(entry.device).equals(wantedBrand)) {
-                continue;
-            }
-            if (!wantedModel.isEmpty() && !modelOf(entry.device).equals(wantedModel)) {
-                continue;
-            }
-            if (!wantedVersion.isEmpty() && !wantedVersion.equals(entry.version.toLowerCase(Locale.ROOT))) {
-                continue;
-            }
-            if (!wantedScreen.isEmpty() && !wantedScreen.equals(entry.screen.toLowerCase(Locale.ROOT))) {
-                continue;
-            }
-            if (!wantedEvent.isEmpty() && !wantedEvent.equals(entry.event.toLowerCase(Locale.ROOT))) {
-                continue;
-            }
-            if (entry.at < wantedFrom || entry.at > wantedTo) {
-                continue;
-            }
+                && !wantedApp.equals(entry.app.toLowerCase(Locale.ROOT))) continue;
+            if (!needle.isEmpty() && !entry.matches(needle)) continue;
+            if (!wantedUser.isEmpty() && !matchesValue(entry.userId, wantedUser)) continue;
+            if (!wantedDevice.isEmpty() && !matchesValue(entry.device, wantedDevice)) continue;
+            if (!wantedBrand.isEmpty() && !matchesValue(brandOf(entry.device), wantedBrand)) continue;
+            if (!wantedModel.isEmpty() && !matchesValue(modelOf(entry.device), wantedModel)) continue;
+            if (!wantedVersion.isEmpty() && !matchesValue(entry.version, wantedVersion)) continue;
+            if (!wantedScreen.isEmpty() && !matchesValue(entry.screen, wantedScreen)) continue;
+            if (!wantedEvent.isEmpty() && !matchesValue(entry.event, wantedEvent)) continue;
+            if (entry.at < wantedFrom || entry.at > wantedTo) continue;
             out.add(entry.toMap());
         }
         return out;
@@ -317,6 +295,10 @@ public class FrontLogStore {
             out.put(key, truncate(scrub(value), MAX_METADATA_VALUE));
         }
         return out;
+    }
+
+    private static boolean matchesValue(String actual, String wanted) {
+        return actual != null && actual.toLowerCase(Locale.ROOT).contains(wanted);
     }
 
     private static boolean levelMatches(String wanted, String level) {

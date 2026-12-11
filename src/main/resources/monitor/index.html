@@ -659,8 +659,10 @@
           <input id="frontVersion" type="search" placeholder="Versión app" autocomplete="off">
           <input id="frontScreen" type="search" placeholder="Pantalla" autocomplete="off">
           <input id="frontEvent" type="search" placeholder="Evento" autocomplete="off">
-          <input id="frontFrom" type="datetime-local" placeholder="Desde">
-          <input id="frontTo" type="datetime-local" placeholder="Hasta">
+          <label class="muted tiny" for="frontFrom">Desde</label>
+          <input id="frontFrom" type="date" aria-label="Fecha desde (opcional)">
+          <label class="muted tiny" for="frontTo">Hasta</label>
+          <input id="frontTo" type="date" aria-label="Fecha hasta (opcional)">
           <button class="btn primary" type="button" id="frontSearchBtn">Filtrar</button>
           <button class="btn" type="button" id="frontResetBtn">Limpiar</button>
           <span class="muted tiny" id="frontSummary">—</span>
@@ -1647,10 +1649,23 @@
     }).join('');
   }
 
-  function refreshFrontLogs() {
-    if (state.paused) return;
-    var from = state.frontFrom ? new Date(state.frontFrom).getTime() : '';
-    var to = state.frontTo ? new Date(state.frontTo).getTime() : '';
+  function frontDateRangeValue(value, endOfDay) {
+    if (!value) return '';
+    value = String(value).trim();
+    if (!value) return '';
+    // `<input type="date">`: inicio/fin inclusivo en hora local.
+    // Aceptar datetime-local heredado si el navegador o estado contiene T.
+    var date = value.indexOf('T') >= 0
+      ? new Date(value)
+      : new Date(value + (endOfDay ? 'T23:59:59.999' : 'T00:00:00.000'));
+    var at = date.getTime();
+    return isNaN(at) ? '' : at;
+  }
+
+  function refreshFrontLogs(force) {
+    if (state.paused && !force) return;
+    var from = frontDateRangeValue(state.frontFrom, false);
+    var to = frontDateRangeValue(state.frontTo, true);
     var url = '/api/monitor/front-logs?level=' + encodeURIComponent(state.frontLevel) +
       '&app=' + encodeURIComponent(state.frontApp) +
       '&q=' + encodeURIComponent(state.frontQuery || '') +
@@ -2686,43 +2701,61 @@
     openTraceSearch(link.getAttribute('data-rid'));
   });
 
+  // Campos opcionales. `Filtrar` relee TODO el formulario, no sólo `q`;
+  // combina criterios AND server-side. Un campo blanco no añade restricción.
+  function syncFrontFilters() {
+    state.frontQuery = $('frontSearch').value.trim();
+    state.frontLevel = $('frontLevel').value || 'ALL';
+    state.frontApp = $('frontApp').value || 'ALL';
+    state.frontUser = $('frontUser').value.trim();
+    state.frontDevice = $('frontDevice').value.trim();
+    state.frontBrand = $('frontBrand').value.trim();
+    state.frontModel = $('frontModel').value.trim();
+    state.frontVersion = $('frontVersion').value.trim();
+    state.frontScreen = $('frontScreen').value.trim();
+    state.frontEvent = $('frontEvent').value.trim();
+    state.frontFrom = $('frontFrom').value.trim();
+    state.frontTo = $('frontTo').value.trim();
+  }
+
+  function applyFrontFilters() {
+    syncFrontFilters();
+    syncFrontLevelButtons();
+    // Filtrar explícito funciona incluso si pausaron refresco automático.
+    refreshFrontLogs(true);
+  }
+
+  function syncFrontLevelButtons() {
+    var level = $('frontLevel').value || 'ALL';
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#frontLevelFilters button[data-flevel]'),
+      function (b) { b.classList.toggle('active', b.getAttribute('data-flevel') === level); }
+    );
+  }
+
   $('frontLevelFilters').addEventListener('click', function (event) {
     var button = event.target.closest('button[data-flevel]');
     if (!button) return;
-    state.frontLevel = button.getAttribute('data-flevel');
-    Array.prototype.forEach.call(this.querySelectorAll('button[data-flevel]'), function (b) {
-      b.classList.toggle('active', b === button);
-    });
-    refreshFrontLogs();
+    $('frontLevel').value = button.getAttribute('data-flevel') || 'ALL';
+    applyFrontFilters();
   });
 
-  $('frontApp').addEventListener('change', function () {
-    state.frontApp = this.value;
-    refreshFrontLogs();
-  });
-
-  $('frontSearchBtn').addEventListener('click', function () {
-    state.frontQuery = $('frontSearch').value.trim();
-    refreshFrontLogs();
-  });
+  $('frontApp').addEventListener('change', applyFrontFilters);
+  $('frontLevel').addEventListener('change', applyFrontFilters);
+  $('frontSearchBtn').addEventListener('click', applyFrontFilters);
 
   $('frontSearch').addEventListener('keydown', function (event) {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    state.frontQuery = this.value.trim();
-    refreshFrontLogs();
+    applyFrontFilters();
   });
 
   function bindFrontFilter(id, stateKey) {
-    $(id).addEventListener('change', function () {
-      state[stateKey] = this.value.trim();
-      refreshFrontLogs();
-    });
+    $(id).addEventListener('change', applyFrontFilters);
     $(id).addEventListener('keydown', function (event) {
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      state[stateKey] = this.value.trim();
-      refreshFrontLogs();
+      applyFrontFilters();
     });
   }
 
@@ -2737,20 +2770,15 @@
   bindFrontFilter('frontTo', 'frontTo');
 
   $('frontResetBtn').addEventListener('click', function () {
-    ['frontUser', 'frontDevice', 'frontBrand', 'frontModel', 'frontVersion', 'frontScreen', 'frontEvent', 'frontFrom', 'frontTo', 'frontQuery'].forEach(function (k) {
-      state[k] = '';
-    });
-    $('frontSearch').value = '';
-    $('frontUser').value = '';
-    $('frontDevice').value = '';
-    $('frontBrand').value = '';
-    $('frontModel').value = '';
-    $('frontVersion').value = '';
-    $('frontScreen').value = '';
-    $('frontEvent').value = '';
-    $('frontFrom').value = '';
-    $('frontTo').value = '';
-    refreshFrontLogs();
+    [
+      'frontSearch', 'frontUser', 'frontDevice', 'frontBrand', 'frontModel',
+      'frontVersion', 'frontScreen', 'frontEvent', 'frontFrom', 'frontTo'
+    ].forEach(function (id) { $(id).value = ''; });
+    $('frontLevel').value = 'ALL';
+    $('frontApp').value = 'ALL';
+    syncFrontFilters();
+    syncFrontLevelButtons();
+    refreshFrontLogs(true);
   });
 
   $('profileSearchBtn').addEventListener('click', function () { refreshProfile(); });
