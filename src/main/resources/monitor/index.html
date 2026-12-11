@@ -2512,6 +2512,17 @@
     }).catch(function () { /* se reintenta en el próximo sondeo */ });
   }
 
+  function revealSupportReply() {
+    var form = $('supportReplyForm');
+    if (!form || form.style.display === 'none') return;
+    try { form.scrollIntoView({ block: 'end', inline: 'nearest' }); }
+    catch (_) { form.scrollIntoView(); }
+    var input = $('supportReplyInput');
+    if (input && typeof input.focus === 'function') {
+      try { input.focus({ preventScroll: true }); } catch (_) { /* teclado/scroll nativo */ }
+    }
+  }
+
   function renderSupportMessages(messages) {
     var box = $('supportMessages');
     if (!box) return;
@@ -2540,6 +2551,7 @@
       var msgs = conv.messages || [];
       state.supportLastMessageId = msgs.length ? msgs[msgs.length - 1].id : '';
       renderSupportMessages(msgs);
+      revealSupportReply();
       refreshSupportList();
     }).catch(function () {});
   }
@@ -2578,6 +2590,7 @@
     if (tab === 'support') {
       refreshSupportList();
       if (state.supportActiveId) pollSupportChat();
+      revealSupportReply();
     }
     if (tab === 'profile' && state.profileUserId && !$('profileSearch').value) {
       $('profileSearch').value = state.profileUserId;
