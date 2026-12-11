@@ -73,6 +73,20 @@ public class AuthController {
         }
     }
 
+    /** Reactiva una cuenta desactivada dentro del periodo de gracia. */
+    @PostMapping("/reactivate")
+    public AuthResponse reactivate(@Valid @RequestBody LoginRequest request) {
+        log.info("auth reactivate");
+        return authService.reactivate(request);
+    }
+
+    /** Reactiva una cuenta desactivada creada con Google. */
+    @PostMapping("/reactivate-google")
+    public AuthResponse reactivateWithGoogle(@Valid @RequestBody GoogleLoginRequest request) {
+        log.info("auth reactivateWithGoogle");
+        return authService.reactivateWithGoogle(request);
+    }
+
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(Authentication auth, DeviceService devices) {

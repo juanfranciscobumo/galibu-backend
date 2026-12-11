@@ -1,6 +1,7 @@
 package com.galibu.backend.users;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -37,16 +38,18 @@ class UserServiceTest {
     private com.galibu.backend.jobs.JobRepository jobs;
 
     @Mock
-    private com.galibu.backend.ratings.RatingRepository ratings;
-
-    @Mock
-    private com.galibu.backend.wallet.WalletTransactionRepository walletTransactions;
-
-    @Mock
     private com.galibu.backend.devices.DeviceService devices;
 
-    @InjectMocks
+    @Mock
+    private com.galibu.backend.auth.PasswordResetTokenRepository passwordResetTokens;
+
     private UserService service;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        service = new UserService(users, passwordEncoder, jobs, devices,
+            passwordResetTokens, 30);
+    }
 
     private User user(String id) {
         User u = new User();
@@ -89,7 +92,7 @@ class UserServiceTest {
         both.setWorkCategory("Electricidad");
         User incomplete = user("p3");
         incomplete.setRole("BOTH");
-        when(users.findByRoleInOrderByNameAsc(List.of("PROFESSIONAL", "BOTH")))
+        when(users.findActiveByRoleInOrderByNameAsc(List.of("PROFESSIONAL", "BOTH")))
             .thenReturn(List.of(pro, both, incomplete));
 
         List<PublicUserDto> result = service.professionals("p2");
@@ -181,11 +184,11 @@ class UserServiceTest {
             () -> service.deleteAccount("u1"));
         assertEquals(HttpStatus.CONFLICT, blocked.getStatusCode());
         verify(users, never()).delete(any(User.class));
-        verify(walletTransactions, never()).deleteAllForUser(anyString());
+        verify(users, never()).save(any(User.class));
     }
 
     @Test
-    void deleteAccountRemovesUserAndTheirData() {
+    void deleteAccountDeactivatesAndRevokesSessions() {
         User u = user("u1");
         when(users.findById("u1")).thenReturn(Optional.of(u));
         when(jobs.countActiveForUser(eq("u1"), anyList()))
@@ -193,11 +196,32 @@ class UserServiceTest {
 
         service.deleteAccount("u1");
 
-        // Historial: trabajos (arrastran ofertas y calificaciones), ofertas en otros
-        // trabajos, calificaciones y billetera. Después se borra la cuenta.
-        verify(jobs).deleteAllForUser("u1");
-        verify(ratings).deleteAllForUser("u1");
-        verify(walletTransactions).deleteAllForUser("u1");
-        verify(users).delete(u);
+        // No se borra la fila: se desactiva para poder reactivar y para no
+        // romper el historial de la contraparte ni las órdenes Bold.
+        assertEquals(User.STATUS_DEACTIVATED, u.getAccountStatus());
+        assertNotNull(u.getDeactivatedAt());
+        assertNotNull(u.getPurgeAt());
+        assertEquals(1, u.getTokenVersion());
+        verify(users).save(u);
+        verify(users, never()).delete(any(User.class));
+        verify(devices).removeUserTokens("u1");
+        verify(passwordResetTokens).invalidateActiveForUser("u1");
+    }
+
+    @Test
+    void getByIdHidesDeactivatedButShowsAnonymizedAsDeletedUser() {
+        User deactivated = user("u1");
+        deactivated.setAccountStatus(User.STATUS_DEACTIVATED);
+        when(users.findById("u1")).thenReturn(Optional.of(deactivated));
+        ResponseStatusException hidden = assertThrows(ResponseStatusException.class,
+            () -> service.getById("u1"));
+        assertEquals(HttpStatus.NOT_FOUND, hidden.getStatusCode());
+
+        User anonymized = user("u2");
+        anonymized.setAccountStatus(User.STATUS_ANONYMIZED);
+        anonymized.setName("Usuario eliminado");
+        when(users.findById("u2")).thenReturn(Optional.of(anonymized));
+        PublicUserDto dto = service.getById("u2");
+        assertEquals("Usuario eliminado", dto.getName());
     }
 }

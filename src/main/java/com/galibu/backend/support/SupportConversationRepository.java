@@ -9,6 +9,8 @@ public interface SupportConversationRepository extends JpaRepository<SupportConv
 
     Optional<SupportConversation> findByUserId(String userId);
 
+    void deleteByUserId(String userId);
+
     List<SupportConversation> findAllByOrderByLastMessageAtDesc();
 
     @Query("select coalesce(sum(c.unreadForMonitor), 0) from SupportConversation c")

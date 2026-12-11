@@ -149,6 +149,9 @@ public class JobService {
             }
             User pro = users.findById(req.getProfessionalId()).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Profesional no existe"));
+            if (!pro.isActive()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Profesional no existe");
+            }
             if (!"PROFESSIONAL".equals(pro.getRole()) && !"BOTH".equals(pro.getRole())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El asignado no es profesional");
             }
@@ -173,7 +176,7 @@ public class JobService {
             // Nueva solicitud abierta: avisar a profesionales con categoría compatible
             // (o sin categoría definida) para que la vean al instante.
             String cat = saved.getCategory() == null ? "" : saved.getCategory().trim().toLowerCase();
-            for (User pro : users.findByRoleInOrderByNameAsc(List.of("PROFESSIONAL", "BOTH"))) {
+            for (User pro : users.findActiveByRoleInOrderByNameAsc(List.of("PROFESSIONAL", "BOTH"))) {
                 if (pro.getId().equals(saved.getClientId())) continue;
                 String proCat = pro.getWorkCategory() == null ? "" : pro.getWorkCategory().trim().toLowerCase();
                 boolean match = cat.isBlank() || proCat.isBlank()

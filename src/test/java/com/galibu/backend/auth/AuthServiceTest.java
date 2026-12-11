@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.galibu.backend.auth.dto.AuthResponse;
 import com.galibu.backend.auth.dto.GoogleLoginRequest;
+import com.galibu.backend.auth.dto.LoginRequest;
 import com.galibu.backend.auth.dto.RegisterRequest;
 import com.galibu.backend.security.JwtService;
 import com.galibu.backend.users.User;
@@ -73,7 +74,7 @@ class AuthServiceTest {
 
     @Test
     void registerWithoutRoleDefaultsToClient() {
-        when(users.existsByEmail("nuevo@test.com")).thenReturn(false);
+        when(users.findByEmail("nuevo@test.com")).thenReturn(Optional.empty());
         when(passwordEncoder.encode("password123")).thenReturn("hash");
         stubNewUser();
 
@@ -88,7 +89,7 @@ class AuthServiceTest {
 
     @Test
     void registerAsProfessionalGrantsFreeServices() {
-        when(users.existsByEmail("nuevo@test.com")).thenReturn(false);
+        when(users.findByEmail("nuevo@test.com")).thenReturn(Optional.empty());
         when(passwordEncoder.encode("password123")).thenReturn("hash");
         stubNewUser();
 
@@ -106,7 +107,7 @@ class AuthServiceTest {
 
     @Test
     void registerWithInvalidRoleIsRejected() {
-        when(users.existsByEmail("nuevo@test.com")).thenReturn(false);
+        when(users.findByEmail("nuevo@test.com")).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
             () -> service.register(registerRequest("ADMIN")));
@@ -177,5 +178,73 @@ class AuthServiceTest {
         AuthResponse response = spyService.loginWithGoogle(req);
 
         assertEquals("CLIENT", response.getUser().getRole());
+    }
+
+    @Test
+    void loginDeactivatedAccountIsRejectedEvenWithCorrectPassword() {
+        User user = new User();
+        user.setId("u1");
+        user.setEmail("ana@test.com");
+        user.setPasswordHash("hash");
+        user.setAuthProvider("LOCAL");
+        user.setAccountStatus(User.STATUS_DEACTIVATED);
+        user.setPurgeAt(System.currentTimeMillis() + 86_400_000L);
+        when(users.findByEmail("ana@test.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password123", "hash")).thenReturn(true);
+
+        LoginRequest req = new LoginRequest();
+        req.setEmail("ana@test.com");
+        req.setPassword("password123");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.login(req));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+    }
+
+    @Test
+    void reactivateWithinGraceRestoresAccountAndRevokesOldTokens() {
+        User user = new User();
+        user.setId("u1");
+        user.setEmail("ana@test.com");
+        user.setPasswordHash("hash");
+        user.setAuthProvider("LOCAL");
+        user.setAccountStatus(User.STATUS_DEACTIVATED);
+        user.setDeactivatedAt(1_000L);
+        user.setPurgeAt(System.currentTimeMillis() + 86_400_000L);
+        when(users.findByEmail("ana@test.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password123", "hash")).thenReturn(true);
+        when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        LoginRequest req = new LoginRequest();
+        req.setEmail("ana@test.com");
+        req.setPassword("password123");
+
+        AuthResponse response = service.reactivate(req);
+
+        assertEquals(User.STATUS_ACTIVE, user.getAccountStatus());
+        assertEquals(null, user.getDeactivatedAt());
+        assertEquals(null, user.getPurgeAt());
+        assertEquals(1, user.getTokenVersion());
+        assertEquals(User.STATUS_ACTIVE, response.getUser().getAccountStatus());
+    }
+
+    @Test
+    void reactivateAfterGraceWindowIsRejected() {
+        User user = new User();
+        user.setId("u1");
+        user.setEmail("ana@test.com");
+        user.setPasswordHash("hash");
+        user.setAuthProvider("LOCAL");
+        user.setAccountStatus(User.STATUS_DEACTIVATED);
+        user.setPurgeAt(System.currentTimeMillis() - 1_000L);
+        when(users.findByEmail("ana@test.com")).thenReturn(Optional.of(user));
+
+        LoginRequest req = new LoginRequest();
+        req.setEmail("ana@test.com");
+        req.setPassword("password123");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.reactivate(req));
+        assertEquals(HttpStatus.GONE, ex.getStatusCode());
     }
 }

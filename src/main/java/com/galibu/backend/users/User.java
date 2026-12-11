@@ -19,6 +19,10 @@ import lombok.Setter;
 @AllArgsConstructor
 public class User {
 
+    public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_DEACTIVATED = "DEACTIVATED";
+    public static final String STATUS_ANONYMIZED = "ANONYMIZED";
+
     @Id
     @Column(length = 64)
     private String id;
@@ -104,6 +108,22 @@ public class User {
     @Column(name = "token_version", nullable = false)
     private int tokenVersion = 0;
 
+    /** ACTIVE, DEACTIVATED o ANONYMIZED. */
+    @Column(name = "account_status", nullable = false, length = 20)
+    private String accountStatus = STATUS_ACTIVE;
+
+    /** Momento en que el usuario solicitó eliminar la cuenta. */
+    @Column(name = "deactivated_at")
+    private Long deactivatedAt;
+
+    /** Momento a partir del cual la cuenta se anonimiza definitivamente. */
+    @Column(name = "purge_at")
+    private Long purgeAt;
+
+    /** Momento en que se suprimieron los datos personales. */
+    @Column(name = "anonymized_at")
+    private Long anonymizedAt;
+
     @Column(name = "created_at", nullable = false)
     private long createdAt;
 
@@ -122,5 +142,17 @@ public class User {
     @PreUpdate
     void onUpdate() {
         updatedAt = System.currentTimeMillis();
+    }
+
+    public boolean isActive() {
+        return STATUS_ACTIVE.equals(accountStatus);
+    }
+
+    public boolean isDeactivated() {
+        return STATUS_DEACTIVATED.equals(accountStatus);
+    }
+
+    public boolean isAnonymized() {
+        return STATUS_ANONYMIZED.equals(accountStatus);
     }
 }

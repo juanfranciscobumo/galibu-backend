@@ -57,8 +57,13 @@ public class AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest req) {
         String email = req.getEmail().trim().toLowerCase();
-        if (users.existsByEmail(email)) {
+        User existing = users.findByEmail(email).orElse(null);
+        if (existing != null) {
             log.warn("register rejected role={} reason=already_registered", req.getRole());
+            if (existing.isDeactivated()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Esta cuenta está desactivada. Inicia sesión para reactivarla.");
+            }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El correo ya está registrado");
         }
         String role = normalizeRole(req.getRole());
@@ -93,6 +98,7 @@ public class AuthService {
             log.warn("login failed reason=invalid_credentials");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos");
         }
+        requireUsableStatus(user);
         log.info("login success userId={}", user.getId());
         return tokensFor(user);
     }
@@ -108,6 +114,15 @@ public class AuthService {
         boolean allowCreate = "REGISTER".equalsIgnoreCase(req.mode);
         log.info("loginWithGoogle requestedRole={} mode={}", req.role, req.mode);
         User user = users.findByEmail(email).orElse(null);
+        if (user != null && user.isDeactivated()) {
+            if (allowCreate) {
+                log.warn("loginWithGoogle rejected reason=account_deactivated");
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Esta cuenta está desactivada. Inicia sesión para reactivarla.");
+            }
+            log.warn("loginWithGoogle rejected reason=account_deactivated");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "ACCOUNT_DEACTIVATED");
+        }
         if (user == null) {
             if (!allowCreate) {
                 // El login con Google no crea cuentas: si el correo no existe,
@@ -157,6 +172,55 @@ public class AuthService {
         users.save(user);
     }
 
+    /**
+     * Reactiva una cuenta DEACTIVATED dentro del periodo de gracia. El usuario
+     * debe demostrar que controla la cuenta con su contraseña.
+     */
+    @Transactional
+    public AuthResponse reactivate(LoginRequest req) {
+        String email = req.getEmail().trim().toLowerCase();
+        User user = users.findByEmail(email).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos"));
+        if (!user.isDeactivated()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "La cuenta no está desactivada");
+        }
+        requireReactivationWindow(user);
+        if (user.getPasswordHash() == null
+            || !passwordEncoder.matches(req.getPassword(), user.getPasswordHash())) {
+            log.warn("reactivate failed reason=invalid_credentials");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos");
+        }
+        return activate(user);
+    }
+
+    /**
+     * Reactivación para cuentas creadas con Google. Se vuelve a verificar el
+     * ID token: no se confía en el correo que envía la app.
+     */
+    @Transactional
+    public AuthResponse reactivateWithGoogle(GoogleLoginRequest req) {
+        GoogleIdToken.Payload payload = verifyGoogleToken(req.idToken);
+        String email = payload.getEmail();
+        if (email == null || !Boolean.TRUE.equals(payload.getEmailVerified())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Cuenta de Google sin correo verificado");
+        }
+        email = email.trim().toLowerCase();
+        User user = users.findByEmail(email).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "No existe una cuenta con este correo. Regístrate primero."));
+        if (!user.isDeactivated()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "La cuenta no está desactivada");
+        }
+        requireReactivationWindow(user);
+        if (!"GOOGLE".equals(user.getAuthProvider())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Esta cuenta usa contraseña. Reactívala con tu contraseña.");
+        }
+        return activate(user);
+    }
+
     @Transactional
     public AuthResponse refresh(String refreshToken) {
         Claims claims;
@@ -167,10 +231,44 @@ public class AuthService {
         }
         User user = users.findById(claims.getSubject()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no existe"));
+        requireUsableStatus(user);
         Integer tokenVersion = claims.get("ver", Integer.class);
         if (tokenVersion == null || tokenVersion != user.getTokenVersion()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token inválido o revocado");
         }
+        return tokensFor(user);
+    }
+
+    private void requireUsableStatus(User user) {
+        if (user.isDeactivated()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "ACCOUNT_DEACTIVATED");
+        }
+        if (!user.isActive()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no existe");
+        }
+    }
+
+    private void requireReactivationWindow(User user) {
+        if (user.isAnonymized()) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                "El plazo de reactivación terminó. Crea una cuenta nueva.");
+        }
+        long purgeAt = user.getPurgeAt() == null ? 0L : user.getPurgeAt();
+        if (purgeAt > 0L && purgeAt <= System.currentTimeMillis()) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                "El plazo de reactivación terminó. Crea una cuenta nueva.");
+        }
+    }
+
+    private AuthResponse activate(User user) {
+        user.setAccountStatus(User.STATUS_ACTIVE);
+        user.setDeactivatedAt(null);
+        user.setPurgeAt(null);
+        user.setAnonymizedAt(null);
+        // Invalida cualquier token emitido antes de la reactivación.
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        users.save(user);
+        log.info("reactivate success userId={}", user.getId());
         return tokensFor(user);
     }
 

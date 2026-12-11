@@ -1,5 +1,6 @@
 package com.galibu.backend.storage;
 
+import com.google.cloud.storage.Blob;
 import com.google.cloud.storage.BlobInfo;
 import com.google.cloud.storage.Storage;
 import com.google.firebase.FirebaseApp;
@@ -79,5 +80,50 @@ public class FirebaseStorageService {
 
     public static boolean isAllowedContentType(String contentType) {
         return contentType != null && ALLOWED_CONTENT_TYPES.contains(contentType.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Borra las imágenes personales del usuario (foto de perfil y portafolio).
+     * Es best-effort: si Firebase no está disponible, el borrado de la cuenta
+     * no debe fallar por Storage; se registra la incidencia para reintento.
+     * Las imágenes de chat quedan como parte del historial compartido del job.
+     */
+    public void deleteUserObjects(String uid) {
+        if (FirebaseApp.getApps().isEmpty()) {
+            log.warn("[STORAGE] Firebase Admin no inicializado: no se pudieron borrar objetos de user={}",
+                shortId(uid));
+            return;
+        }
+        String bucketName = bucketName();
+        if (bucketName == null || bucketName.isBlank()) {
+            log.warn("[STORAGE] bucket no configurado: no se pudieron borrar objetos de user={}",
+                shortId(uid));
+            return;
+        }
+        Storage storage = StorageClient.getInstance(FirebaseApp.getInstance())
+            .bucket(bucketName)
+            .getStorage();
+        String safeUid = uid == null ? "user" : uid.replaceAll("[^A-Za-z0-9._-]", "_");
+        List<String> prefixes = List.of(
+            "profiles/" + safeUid + "_",
+            "work_photos/" + safeUid + "_");
+        for (String prefix : prefixes) {
+            try {
+                for (Blob blob : storage.list(bucketName,
+                    Storage.BlobListOption.prefix(prefix)).iterateAll()) {
+                    boolean deleted = blob.delete();
+                    log.info("[STORAGE] delete user={} path={} deleted={}",
+                        shortId(uid), blob.getName(), deleted);
+                }
+            } catch (Exception ex) {
+                log.warn("[STORAGE] error borrando prefijo={} user={}: {}",
+                    prefix, shortId(uid), ex.getMessage());
+            }
+        }
+    }
+
+    private static String shortId(String uid) {
+        if (uid == null || uid.isBlank()) return "-";
+        return uid.length() <= 8 ? uid : uid.substring(0, 8);
     }
 }

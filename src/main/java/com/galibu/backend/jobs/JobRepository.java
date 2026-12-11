@@ -57,10 +57,20 @@ public interface JobRepository extends JpaRepository<Job, String> {
     long countActiveForUser(@Param("uid") String uid, @Param("statuses") Collection<String> statuses);
 
     /**
-     * Borra todo el historial de trabajos del usuario. Al ser SQL directo, la base
-     * aplica en cascada las ofertas (bids) y las calificaciones (ratings).
+     * Anonimiza los datos personales del usuario en sus trabajos como cliente.
+     * No borra el job: la contraparte conserva su historial. Se eliminan el
+     * nombre, la dirección exacta, coordenadas y los textos de reseña.
      */
     @Modifying
-    @Query("delete from Job j where j.clientId = :uid or j.professionalId = :uid")
-    int deleteAllForUser(@Param("uid") String uid);
+    @Query("update Job j set j.clientName = :name, j.address = null, "
+        + "j.latitude = 0.0, j.longitude = 0.0, j.clientReviewOfPro = null, "
+        + "j.proReviewOfClient = null where j.clientId = :uid")
+    int anonymizeAsClient(@Param("uid") String uid, @Param("name") String name);
+
+    /** Anonimiza nombre y reseñas del usuario en sus trabajos como profesional. */
+    @Modifying
+    @Query("update Job j set j.professionalName = :name, "
+        + "j.clientReviewOfPro = null, j.proReviewOfClient = null "
+        + "where j.professionalId = :uid")
+    int anonymizeAsProfessional(@Param("uid") String uid, @Param("name") String name);
 }

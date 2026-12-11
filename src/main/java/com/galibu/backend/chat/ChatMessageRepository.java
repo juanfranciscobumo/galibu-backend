@@ -14,6 +14,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, String
     @Query("update ChatMessage c set c.read = true where c.jobId = :jobId and c.senderId <> :uid")
     int markRead(@Param("jobId") String jobId, @Param("uid") String uid);
 
+    @Modifying
+    @Query("update ChatMessage c set c.senderName = :name where c.senderId = :uid")
+    int anonymizeSenderName(@Param("uid") String uid, @Param("name") String name);
+
     /**
      * No leídos por conversación para un usuario, en una sola consulta.
      * Solo cuenta chats de solicitudes donde el usuario es cliente o profesional.

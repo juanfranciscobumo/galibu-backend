@@ -10,9 +10,15 @@ public interface UserRepository extends JpaRepository<User, String> {
 
     Optional<User> findByEmail(String email);
 
-    boolean existsByEmail(String email);
+    /**
+     * Directorio público: solo cuentas activas. Una cuenta desactivada o
+     * anonimizada no debe seguir apareciendo como profesional disponible.
+     */
+    @Query("select u from User u where u.role in :roles and u.accountStatus = 'ACTIVE' "
+        + "order by u.name asc")
+    List<User> findActiveByRoleInOrderByNameAsc(@Param("roles") java.util.Collection<String> roles);
 
-    List<User> findByRoleInOrderByNameAsc(java.util.Collection<String> roles);
+    List<User> findByAccountStatusAndPurgeAtLessThanEqual(String accountStatus, long now);
 
     /** Versión del perfil propio (cambia al editar datos, plan o calificación). */
     @Query("select max(u.updatedAt) from User u where u.id = :uid")
@@ -20,6 +26,6 @@ public interface UserRepository extends JpaRepository<User, String> {
 
     /** Versión del directorio de profesionales. */
     @Query("select max(u.updatedAt) from User u "
-        + "where u.role in ('PROFESSIONAL', 'BOTH')")
+        + "where u.role in ('PROFESSIONAL', 'BOTH') and u.accountStatus = 'ACTIVE'")
     Long maxUpdatedProfessionals();
 }

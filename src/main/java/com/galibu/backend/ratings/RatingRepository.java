@@ -8,12 +8,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface RatingRepository extends JpaRepository<Rating, Long> {
 
-    /** Calificaciones dadas o recibidas por el usuario al eliminar su cuenta. */
-    @Modifying
-    @Query("delete from Rating r where r.raterId = :uid or r.ratedId = :uid")
-    int deleteAllForUser(@Param("uid") String uid);
-
     boolean existsByJobIdAndRaterId(String jobId, String raterId);
+
+    /** Suprime el texto libre de calificaciones dadas o recibidas; conserva las estrellas. */
+    @Modifying
+    @Query("update Rating r set r.comment = null where r.raterId = :uid or r.ratedId = :uid")
+    int anonymizeCommentsForUser(@Param("uid") String uid);
 
     List<Rating> findByJobIdOrderByCreatedAtDesc(String jobId);
 

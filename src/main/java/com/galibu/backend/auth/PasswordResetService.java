@@ -76,7 +76,7 @@ public class PasswordResetService {
         }
 
         User user = maybe.get();
-        if (!"LOCAL".equals(user.getAuthProvider())) {
+        if (!user.isActive() || !"LOCAL".equals(user.getAuthProvider())) {
             return;
         }
 
@@ -116,6 +116,7 @@ public class PasswordResetService {
         Optional<User> userOpt = users.findByEmail(email);
         if (userOpt.isEmpty()) return;
         User user = userOpt.get();
+        if (!user.isActive()) return;
 
         long now = System.currentTimeMillis();
         tokens.invalidateActiveForUser(user.getId());
@@ -146,7 +147,7 @@ public class PasswordResetService {
     public void resetPassword(String rawEmail, String code, String newPassword) {
         String email = rawEmail.trim().toLowerCase();
         Optional<User> maybe = users.findByEmail(email);
-        if (maybe.isEmpty()) {
+        if (maybe.isEmpty() || !maybe.get().isActive()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código inválido o expirado");
         }
         long now = System.currentTimeMillis();

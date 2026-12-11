@@ -51,6 +51,10 @@ app:
     refresh-days: 30
   auth:
     google-client-ids: ${GOOGLE_CLIENT_IDS:692995531925-vih27djj3vof10iujkgv18c4qbdqrmag.apps.googleusercontent.com}
+  # Eliminación de cuenta: desactivación reversible + anonimización diferida.
+  account:
+    deletion-grace-days: ${ACCOUNT_DELETION_GRACE_DAYS:30}
+    purge-cron: ${ACCOUNT_PURGE_CRON:0 30 3 * * *}
   # Dashboard de monitoreo en http://<host>:8080/monitor
   monitor:
     username: ${MONITOR_USER:monitor}

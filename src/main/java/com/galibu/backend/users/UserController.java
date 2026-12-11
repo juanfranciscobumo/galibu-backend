@@ -59,7 +59,7 @@ public class UserController {
     }
 
     @DeleteMapping("/me")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ResponseStatus(HttpStatus.ACCEPTED)
     public void deleteAccount(Authentication auth) {
         log.info("users deleteAccount userId={}", auth.getName());
         service.deleteAccount(auth.getName());

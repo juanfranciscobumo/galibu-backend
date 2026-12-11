@@ -17,6 +17,7 @@ public class UserDto {
     public String email;
     public String phone;
     public String role;
+    public String accountStatus;
     public String authProvider;
     public boolean verified;
     public float rating;
@@ -42,6 +43,7 @@ public class UserDto {
         dto.setEmail(user.getEmail());
         dto.setPhone(user.getPhone() == null ? "" : user.getPhone());
         dto.setRole(user.getRole());
+        dto.setAccountStatus(user.getAccountStatus());
         dto.setAuthProvider(user.getAuthProvider());
         dto.setVerified(user.isVerified());
         dto.setRating(user.getRating());

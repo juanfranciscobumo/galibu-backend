@@ -41,7 +41,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 Integer tokenVersion = claims.get("ver", Integer.class);
                 User user = users.findById(uid).orElse(null);
                 int currentVersion = user == null ? -1 : user.getTokenVersion();
-                if (user == null || tokenVersion == null || tokenVersion != currentVersion) {
+                if (user == null || !user.isActive()
+                    || tokenVersion == null || tokenVersion != currentVersion) {
                     SecurityContextHolder.clearContext();
                 } else {
                     // La autorización crítica se relee en servicios; el claim
