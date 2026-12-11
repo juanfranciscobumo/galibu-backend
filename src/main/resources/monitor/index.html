@@ -243,7 +243,7 @@
 
   /* Soporte: conversaciones y chat */
   .support-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 12px; }
-  .support-list { max-height: 620px; overflow: auto; display: grid; gap: 8px; align-content: start; }
+  .support-list { max-height: 620px; overflow: auto; display: grid; gap: 8px; align-content: start; min-height: 0; }
   .support-conv {
     border: 1px solid var(--border); border-radius: 11px; padding: 10px;
     background: #0A1322; cursor: pointer; transition: border-color .15s, background .15s;
@@ -258,8 +258,11 @@
     display: inline-flex; min-width: 18px; height: 18px; align-items: center; justify-content: center;
     border-radius: 999px; background: #EF4444; color: #fff; font-size: 10px; font-weight: 800; padding: 0 5px;
   }
-  .support-chat { display: flex; flex-direction: column; height: 620px; }
-  .support-messages { flex: 1; overflow: auto; padding: 8px 4px; display: flex; flex-direction: column; gap: 8px; }
+  .support-chat { display: flex; flex-direction: column; height: 620px; min-height: 0; min-width: 0; }
+  .support-messages {
+    flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden;
+    padding: 8px 4px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain;
+  }
   .support-msg {
     max-width: 78%; padding: 8px 10px; border-radius: 12px; font-size: 12px; line-height: 1.45;
     white-space: pre-wrap; word-break: break-word;
@@ -268,13 +271,18 @@
   .support-msg.monitor { align-self: flex-start; background: #0D192C; border: 1px solid var(--border); color: #D7E3F5; border-bottom-left-radius: 4px; }
   .support-msg .who { display: block; font-size: 9px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; opacity: .7; margin-bottom: 2px; }
   .support-msg .when { display: block; margin-top: 3px; font-size: 9px; opacity: .65; text-align: right; }
-  .support-reply { display: flex; gap: 8px; align-items: flex-end; padding-top: 10px; border-top: 1px solid var(--border); }
+  .support-reply {
+    display: flex; flex-shrink: 0; flex-grow: 0; gap: 8px; align-items: flex-end;
+    padding-top: 10px; border-top: 1px solid var(--border); margin-top: 8px;
+    position: sticky; bottom: 0; background: var(--panel); z-index: 1;
+  }
   .support-reply textarea {
-    flex: 1; min-height: 46px; max-height: 120px; resize: vertical;
+    flex: 1; min-height: 46px; max-height: 120px; resize: vertical; min-width: 0;
     background: #08111F; border: 1px solid var(--border); color: var(--text);
     border-radius: 9px; padding: 9px 10px; font-size: 12px; font-family: inherit; outline: none;
   }
   .support-reply textarea:focus { border-color: rgba(47, 123, 255, .6); }
+  .support-reply button { flex-shrink: 0; }
   @media (max-width: 900px) { .support-layout { grid-template-columns: 1fr; } .support-chat { height: 460px; } }
 
   /* Búsqueda y trazas */
