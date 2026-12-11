@@ -31,12 +31,13 @@ jobs:
         uses: appleboy/ssh-action@v1.0.3
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
         with:
           host: ${{ secrets.OCI_HOST }}
           username: ${{ secrets.OCI_USER }}
           key: ${{ secrets.OCI_SSH_KEY }}
           port: ${{ secrets.OCI_PORT }}
-          envs: FIREBASE_SERVICE_ACCOUNT_JSON
+          envs: FIREBASE_SERVICE_ACCOUNT_JSON,FIREBASE_STORAGE_BUCKET
           command_timeout: 40m
           script_stop: true
           script: |
@@ -44,8 +45,10 @@ jobs:
             cd ~/galibu-backend
             git fetch origin main
             git pull --ff-only origin main
-            # Firebase Admin: se inyecta el service account en .env en cada deploy
-            # (el valor nunca se imprime). Así los push quedan habilitados.
+            touch .env
+            # Firebase Admin: se inyectan credenciales y bucket en .env en cada
+            # deploy (los valores nunca se imprimen). Así Storage + push quedan
+            # habilitados y no dependen de configuración manual en la VM.
             if [ -n "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]; then
               grep -v '^FIREBASE_SERVICE_ACCOUNT_JSON=' .env > .env.tmp || true
               mv .env.tmp .env
@@ -53,5 +56,13 @@ jobs:
               echo "FCM: credenciales inyectadas en .env"
             else
               echo "FCM: secret FIREBASE_SERVICE_ACCOUNT_JSON no disponible"
+            fi
+            if [ -n "${FIREBASE_STORAGE_BUCKET:-}" ]; then
+              grep -v '^FIREBASE_STORAGE_BUCKET=' .env > .env.tmp || true
+              mv .env.tmp .env
+              printf 'FIREBASE_STORAGE_BUCKET=%s\n' "$FIREBASE_STORAGE_BUCKET" >> .env
+              echo "Storage: bucket configurado en .env"
+            else
+              echo "Storage: variable FIREBASE_STORAGE_BUCKET no disponible"
             fi
             bash scripts/deploy.sh

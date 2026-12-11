@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 /** Subida de imágenes server-side con credenciales Firebase Admin. */
 @Service
 public class FirebaseStorageService {
+
+    private static final Logger log = LoggerFactory.getLogger(FirebaseStorageService.class);
 
     public record UploadResult(String url, String path, String contentType) {}
 
@@ -29,10 +33,12 @@ public class FirebaseStorageService {
 
     public UploadResult uploadImage(String objectPath, byte[] bytes, String detectedContentType) {
         if (FirebaseApp.getApps().isEmpty()) {
+            log.warn("[STORAGE] Firebase Admin no inicializado: subida de imágenes deshabilitada.");
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Firebase Storage no disponible");
         }
         String bucketName = bucketName();
         if (bucketName == null || bucketName.isBlank()) {
+            log.warn("[STORAGE] FIREBASE_STORAGE_BUCKET no configurado: subida de imágenes deshabilitada.");
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Firebase Storage bucket no configurado");
         }
 

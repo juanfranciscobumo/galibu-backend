@@ -74,7 +74,12 @@ public class FirebaseInitializer {
                 optionsBuilder.setStorageBucket(storageBucket.trim());
             }
             FirebaseApp.initializeApp(optionsBuilder.build());
-            log.info("[FIREBASE] Firebase Admin SDK inicializado correctamente. Storage + push habilitados.");
+            if (storageBucket != null && !storageBucket.isBlank()) {
+                log.info("[FIREBASE] Firebase Admin SDK inicializado correctamente. Storage + push habilitados.");
+            } else {
+                log.warn("[FIREBASE] Firebase Admin SDK inicializado, pero FIREBASE_STORAGE_BUCKET está vacío: "
+                    + "las subidas de imágenes devolverán 503.");
+            }
         } catch (Exception e) {
             log.error("[FIREBASE] Error inicializando Firebase Admin SDK: {}", e.getClass().getSimpleName());
         }
