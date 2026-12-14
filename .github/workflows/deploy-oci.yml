@@ -70,25 +70,5 @@ jobs:
             else
               echo "Storage: variable FIREBASE_STORAGE_BUCKET no disponible"
             fi
-            # Correo de recuperación (Resend HTTPS): se inyecta igual que Firebase
-            # cuando existe el secret; sin él queda el valor manual previo del
-            # .env de la VM (si lo hay) o deshabilitado (503 honesto). Los valores
-            # se leen con printenv: referenciar $RESEND_* directamente rompe el
-            # script en la action SSH cuando el secret no existe.
-            RESEND_KEY_VALUE="$(printenv RESEND_API_KEY || true)"
-            if [ -n "$RESEND_KEY_VALUE" ]; then
-              grep -v '^RESEND_API_KEY=' .env > .env.tmp || true
-              mv .env.tmp .env
-              printf 'RESEND_API_KEY=%s\n' "$RESEND_KEY_VALUE" >> .env
-              echo "Correo (Resend): credenciales inyectadas en .env"
-            else
-              echo "Correo (Resend): secret RESEND_API_KEY no disponible"
-            fi
-            RESEND_FROM_VALUE="$(printenv RESEND_FROM || true)"
-            if [ -n "$RESEND_FROM_VALUE" ]; then
-              grep -v '^RESEND_FROM=' .env > .env.tmp || true
-              mv .env.tmp .env
-              printf 'RESEND_FROM=%s\n' "$RESEND_FROM_VALUE" >> .env
-              echo "Correo (Resend): remitente configurado en .env"
-            fi
+            echo "Correo (Resend): bloque omitido temporalmente"
             bash scripts/deploy.sh
