@@ -1,11 +1,13 @@
 package com.galibu.backend.auth;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -136,5 +138,42 @@ class PasswordResetServiceTest {
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         verify(tokens, never()).save(any(PasswordResetToken.class));
         verify(devices, never()).removeUserTokens(any());
+    }
+
+    @Test
+    void requestResetWithoutMailConfigFailsClosedWith503() {
+        when(mail.isConfigured()).thenReturn(false);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.requestReset("ana@test.com"));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatusCode());
+        verify(users, never()).findByEmail(anyString());
+        verify(tokens, never()).save(any(PasswordResetToken.class));
+    }
+
+    @Test
+    void requestResetUnknownUserIsSilentWhenMailConfigured() {
+        when(mail.isConfigured()).thenReturn(true);
+        when(users.findByEmail("nadie@test.com")).thenReturn(Optional.empty());
+
+        assertDoesNotThrow(() -> service.requestReset("nadie@test.com"));
+
+        verify(mail, never()).sendPasswordResetCode(anyString(), anyString());
+        verify(tokens, never()).save(any(PasswordResetToken.class));
+    }
+
+    @Test
+    void requestResetKnownLocalUserCreatesTokenAndSendsCode() {
+        when(mail.isConfigured()).thenReturn(true);
+        User user = activeUser();
+        when(users.findByEmail("ana@test.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode(anyString())).thenReturn("hashcode");
+        when(tokens.save(any(PasswordResetToken.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertDoesNotThrow(() -> service.requestReset("ana@test.com"));
+
+        verify(tokens).save(any(PasswordResetToken.class));
+        verify(mail).sendPasswordResetCode(eq("ana@test.com"), anyString());
     }
 }

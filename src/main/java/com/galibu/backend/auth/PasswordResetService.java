@@ -75,6 +75,14 @@ public class PasswordResetService {
      */
     public void requestReset(String rawEmail) {
         String email = rawEmail.trim().toLowerCase();
+        // Fail-closed honesto (como documenta MailService): sin proveedor de
+        // correo configurado se responde 503 para cualquier correo —no revela
+        // si la cuenta existe— en vez de fingir que el código fue enviado.
+        if (!mail.isConfigured()) {
+            log.error("Envio de correo no configurado en el servidor (faltan RESEND_API_KEY/SMTP)");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "El envío de correos no está configurado en este servidor.");
+        }
         Optional<User> maybe = users.findByEmail(email);
         if (maybe.isEmpty()) {
             return;
@@ -82,11 +90,6 @@ public class PasswordResetService {
 
         User user = maybe.get();
         if (!user.isActive() || !"LOCAL".equals(user.getAuthProvider())) {
-            return;
-        }
-
-        // No revelar configuración del servidor ni si la cuenta existe.
-        if (!mail.isConfigured()) {
             return;
         }
 

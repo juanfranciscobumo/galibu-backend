@@ -10,6 +10,9 @@ name: Deploy a Oracle Cloud (OCI)
 #   OCI_SSH_KEY=<clave privada completa, con cabeceras BEGIN/END>
 #   OCI_PORT=22
 #   FIREBASE_SERVICE_ACCOUNT_JSON=<service-account.json en una sola línea>
+#   RESEND_API_KEY=<API key de Resend para recuperación por correo> (opcional;
+#   sin él, /auth/forgot-password responde 503)
+# Variable opcional: RESEND_FROM=<remitente verificado en Resend>
 on:
   push:
     branches: [main]
@@ -32,12 +35,14 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ vars.RESEND_FROM }}
         with:
           host: ${{ secrets.OCI_HOST }}
           username: ${{ secrets.OCI_USER }}
           key: ${{ secrets.OCI_SSH_KEY }}
           port: ${{ secrets.OCI_PORT }}
-          envs: FIREBASE_SERVICE_ACCOUNT_JSON,FIREBASE_STORAGE_BUCKET
+          envs: FIREBASE_SERVICE_ACCOUNT_JSON,FIREBASE_STORAGE_BUCKET,RESEND_API_KEY,RESEND_FROM
           command_timeout: 40m
           script_stop: true
           script: |
@@ -64,5 +69,22 @@ jobs:
               echo "Storage: bucket configurado en .env"
             else
               echo "Storage: variable FIREBASE_STORAGE_BUCKET no disponible"
+            fi
+            # Correo de recuperación (Resend HTTPS): se inyecta igual que Firebase
+            # cuando existe el secret; sin él queda el valor manual previo del
+            # .env de la VM (si lo hay) o deshabilitado (503 honesto).
+            if [ -n "${RESEND_API_KEY:-}" ]; then
+              grep -v '^RESEND_API_KEY=' .env > .env.tmp || true
+              mv .env.tmp .env
+              printf 'RESEND_API_KEY=%s\n' "$RESEND_API_KEY" >> .env
+              echo "Correo (Resend): credenciales inyectadas en .env"
+            else
+              echo "Correo (Resend): secret RESEND_API_KEY no disponible"
+            fi
+            if [ -n "${RESEND_FROM:-}" ]; then
+              grep -v '^RESEND_FROM=' .env > .env.tmp || true
+              mv .env.tmp .env
+              printf 'RESEND_FROM=%s\n' "$RESEND_FROM" >> .env
+              echo "Correo (Resend): remitente configurado en .env"
             fi
             bash scripts/deploy.sh
