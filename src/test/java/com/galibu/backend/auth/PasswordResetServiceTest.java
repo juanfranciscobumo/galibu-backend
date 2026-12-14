@@ -164,6 +164,22 @@ class PasswordResetServiceTest {
     }
 
     @Test
+    void requestResetGoogleAccountReturnsClearError() {
+        when(mail.isConfigured()).thenReturn(true);
+        User user = activeUser();
+        user.setAuthProvider("GOOGLE");
+        when(users.findByEmail("ana@test.com")).thenReturn(Optional.of(user));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.requestReset("ana@test.com"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertTrue(ex.getReason().contains("Google"));
+        verify(mail, never()).sendPasswordResetCode(anyString(), anyString());
+        verify(tokens, never()).save(any(PasswordResetToken.class));
+    }
+
+    @Test
     void requestResetKnownLocalUserCreatesTokenAndSendsCode() {
         when(mail.isConfigured()).thenReturn(true);
         User user = activeUser();

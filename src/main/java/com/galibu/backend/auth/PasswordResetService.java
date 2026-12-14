@@ -89,8 +89,14 @@ public class PasswordResetService {
         }
 
         User user = maybe.get();
+        if ("GOOGLE".equals(user.getAuthProvider())) {
+            // Decisión UX: avisar de inmediato en vez de fingir un envío que
+            // nunca ocurrirá. Sí revela el proveedor si el correo existe
+            // (tradeoff aceptado); inexistentes y locales siguen igual.
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Esta cuenta fue creada con Google. Inicia sesión con Google en lugar de restablecer la contraseña.");
+        }
         if (!user.isActive() || !"LOCAL".equals(user.getAuthProvider())) {
-            // p. ej. cuentas Google: nunca reciben código (sin filtrar al cliente).
             log.info("Recuperacion omitida: cuenta no local o inactiva");
             return;
         }
