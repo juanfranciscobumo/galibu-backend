@@ -15,7 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -43,6 +43,7 @@ public class PasswordResetService {
     private final PasswordEncoder passwordEncoder;
     private final MailService mail;
     private final TransactionTemplate txTemplate;
+    private final TransactionTemplate txTemplateRequiresNew;
 
     public PasswordResetService(
         UserRepository users,
@@ -58,6 +59,10 @@ public class PasswordResetService {
         this.passwordEncoder = passwordEncoder;
         this.mail = mail;
         this.txTemplate = new TransactionTemplate(txManager);
+        // Transacción independiente para registrar intentos fallidos: debe
+        // persistir aunque el llamador aborte después con BAD_REQUEST.
+        this.txTemplateRequiresNew = new TransactionTemplate(txManager);
+        this.txTemplateRequiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
@@ -142,37 +147,61 @@ public class PasswordResetService {
     /**
      * Restablece la contraseña previa validación del código de 6 dígitos
      * y de la expiración del token.
+     *
+     * Sin {@code @Transactional} a nivel método a propósito: el intento
+     * fallido se registra en una transacción REQUIRES_NEW separada. Si todo
+     * el método fuera transaccional, el BAD_REQUEST final revertiría el
+     * incremento de {@code failedAttempts} y el bloqueo tras
+     * {@link #MAX_RESET_ATTEMPTS} intentos nunca se alcanzaría.
      */
-    @Transactional
     public void resetPassword(String rawEmail, String code, String newPassword) {
         String email = rawEmail.trim().toLowerCase();
         Optional<User> maybe = users.findByEmail(email);
         if (maybe.isEmpty() || !maybe.get().isActive()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código inválido o expirado");
         }
+        User user = maybe.get();
         long now = System.currentTimeMillis();
         PasswordResetToken token = tokens
-            .findTopByUserIdAndUsedFalseAndExpiresAtGreaterThanOrderByCreatedAtDesc(maybe.get().getId(), now)
+            .findTopByUserIdAndUsedFalseAndExpiresAtGreaterThanOrderByCreatedAtDesc(user.getId(), now)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código inválido o expirado"));
 
         if (!passwordEncoder.matches(code, token.getTokenHash())) {
+            registerFailedAttempt(token.getId(), user.getId());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código inválido o expirado");
+        }
+
+        txTemplate.executeWithoutResult(status -> {
+            User managedUser = users.findById(user.getId()).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código inválido o expirado"));
+            managedUser.setPasswordHash(passwordEncoder.encode(newPassword));
+            managedUser.setTokenVersion(managedUser.getTokenVersion() + 1);
+            users.save(managedUser);
+            tokens.invalidateActiveForUser(managedUser.getId());
+        });
+        devices.removeUserTokens(user.getId());
+    }
+
+    /**
+     * Incrementa el contador de intentos fallidos en una transacción
+     * independiente que sí confirma aunque el llamador lance el error
+     * después. Al llegar a {@link #MAX_RESET_ATTEMPTS} bloquea el código.
+     */
+    void registerFailedAttempt(String tokenId, String userId) {
+        txTemplateRequiresNew.executeWithoutResult(status -> {
+            PasswordResetToken token = tokens.findById(tokenId).orElse(null);
+            if (token == null) {
+                return;
+            }
             int failedAttempts = token.getFailedAttempts() + 1;
             token.setFailedAttempts(failedAttempts);
             if (failedAttempts >= MAX_RESET_ATTEMPTS) {
                 token.setUsed(true); // Bloquea el código tras demasiados intentos.
                 tokens.save(token);
-                tokens.invalidateActiveForUser(maybe.get().getId());
+                tokens.invalidateActiveForUser(userId);
             } else {
                 tokens.save(token);
             }
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código inválido o expirado");
-        }
-
-        User user = maybe.get();
-        user.setPasswordHash(passwordEncoder.encode(newPassword));
-        user.setTokenVersion(user.getTokenVersion() + 1);
-        users.save(user);
-        tokens.invalidateActiveForUser(user.getId());
-        devices.removeUserTokens(user.getId());
+        });
     }
 }
