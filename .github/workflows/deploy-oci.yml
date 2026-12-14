@@ -70,5 +70,4 @@ jobs:
             else
               echo "Storage: variable FIREBASE_STORAGE_BUCKET no disponible"
             fi
-            echo "Correo (Resend): bloque omitido temporalmente"
             bash scripts/deploy.sh

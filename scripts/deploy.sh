@@ -69,6 +69,25 @@ done
 echo "Construyendo imagen del backend..."
 sudo podman build -t galibu-backend:latest .
 
+# ---------- 4b. Correo de recuperación (Resend) ----------
+# Si RESEND_API_KEY llega en el entorno (secret de GitHub exportado por el
+# workflow de deploy), se inyecta en .env igual que Firebase. Sin secret se
+# conserva el valor manual previo del .env de la VM (si lo hay). Nunca se
+# imprime el valor. Ojo: referenciar $RESEND_* en el script del workflow
+# rompe la action SSH; por eso la inyección vive aquí.
+if [ -n "${RESEND_API_KEY:-}" ]; then
+  grep -v '^RESEND_API_KEY=' .env > .env.tmp || true
+  mv .env.tmp .env
+  printf 'RESEND_API_KEY=%s\n' "$RESEND_API_KEY" >> .env
+  echo "Correo (Resend): credenciales inyectadas en .env"
+fi
+if [ -n "${RESEND_FROM:-}" ]; then
+  grep -v '^RESEND_FROM=' .env > .env.tmp || true
+  mv .env.tmp .env
+  printf 'RESEND_FROM=%s\n' "$RESEND_FROM" >> .env
+  echo "Correo (Resend): remitente configurado en .env"
+fi
+
 # ---------- 5. Backend ----------
 sudo podman rm -f galibu-backend >/dev/null 2>&1 || true
 sudo podman run -d --name galibu-backend --restart=unless-stopped \
