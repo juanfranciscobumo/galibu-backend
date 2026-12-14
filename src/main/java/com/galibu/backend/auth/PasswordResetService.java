@@ -90,6 +90,8 @@ public class PasswordResetService {
 
         User user = maybe.get();
         if (!user.isActive() || !"LOCAL".equals(user.getAuthProvider())) {
+            // p. ej. cuentas Google: nunca reciben código (sin filtrar al cliente).
+            log.info("Recuperacion omitida: cuenta no local o inactiva");
             return;
         }
 
