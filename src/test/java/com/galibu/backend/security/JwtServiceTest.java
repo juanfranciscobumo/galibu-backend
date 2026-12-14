@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import org.junit.jupiter.api.Test;
 
@@ -47,6 +48,38 @@ class JwtServiceTest {
         String token = other.generateAccessToken("user-1", "a@test.com", "CLIENT");
 
         assertThrows(JwtException.class, () -> jwtService.parseValidAccessToken(token));
+    }
+
+    @Test
+    void expiredAccessTokenCanBeParsedAllowingExpiredForLogout() {
+        JwtService expiredIssuer = new JwtService(SECRET, -1, 30);
+        String token = expiredIssuer.generateAccessToken("user-1", "a@test.com", "CLIENT", 3);
+
+        assertThrows(ExpiredJwtException.class, () -> jwtService.parseValidAccessToken(token));
+
+        Claims claims = jwtService.parseAccessTokenAllowingExpired(token);
+
+        assertEquals("user-1", claims.getSubject());
+        assertEquals(3, claims.get("ver", Integer.class));
+        assertEquals("access", claims.get("typ", String.class));
+    }
+
+    @Test
+    void tamperedExpiredAccessTokenIsStillRejected() {
+        JwtService expiredIssuer = new JwtService(SECRET, -1, 30);
+        String token = expiredIssuer.generateAccessToken("user-1", "a@test.com", "CLIENT", 3);
+        int pos = token.length() - 5;
+        char replacement = token.charAt(pos) == 'A' ? 'B' : 'A';
+        String tampered = token.substring(0, pos) + replacement + token.substring(pos + 1);
+
+        assertThrows(JwtException.class, () -> jwtService.parseAccessTokenAllowingExpired(tampered));
+    }
+
+    @Test
+    void refreshTokenIsNotAcceptedAllowingExpired() {
+        String refresh = jwtService.generateRefreshToken("user-1");
+
+        assertThrows(JwtException.class, () -> jwtService.parseAccessTokenAllowingExpired(refresh));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.galibu.backend.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -71,6 +72,26 @@ public class JwtService {
             throw new JwtException("Not an access token");
         }
         return claims;
+    }
+
+    /**
+     * Parsea un access token verificando firma y {@code typ}, pero tolerando
+     * la expiración. Solo se usa en logout: permite revocar la sesión
+     * (incrementar {@code tokenVersion}) aunque el access token ya haya
+     * vencido, para que el refresh token tampoco sobreviva. Un token con
+     * firma inválida sigue siendo rechazado (JJWT verifica la firma antes
+     * de chequear la expiración).
+     */
+    public Claims parseAccessTokenAllowingExpired(String token) {
+        try {
+            return parseValidAccessToken(token);
+        } catch (ExpiredJwtException e) {
+            Claims claims = e.getClaims();
+            if (claims == null || !"access".equals(claims.get("typ", String.class))) {
+                throw new JwtException("Not an access token");
+            }
+            return claims;
+        }
     }
 
     public Claims parseValidRefreshToken(String token) {

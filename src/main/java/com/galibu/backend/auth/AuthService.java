@@ -164,12 +164,26 @@ public class AuthService {
         return tokensFor(user);
     }
 
+    /**
+     * Revoca la sesión incrementando {@code tokenVersion} (invalida access y
+     * refresh vigentes). Si se pasa versión esperada y ya no coincide con la
+     * actual, la sesión ya fue revocada por otra vía: no se incrementa de
+     * nuevo para no invalidar tokens nuevos de otras sesiones.
+     *
+     * @return true si revocó, false si no había nada que revocar.
+     */
     @Transactional
-    public void logout(String uid) {
-        User user = users.findById(uid).orElseThrow(() ->
-            new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
+    public boolean logout(String uid, Integer expectedTokenVersion) {
+        User user = users.findById(uid).orElse(null);
+        if (user == null) {
+            return false;
+        }
+        if (expectedTokenVersion != null && expectedTokenVersion != user.getTokenVersion()) {
+            return false;
+        }
         user.setTokenVersion(user.getTokenVersion() + 1);
         users.save(user);
+        return true;
     }
 
     /**

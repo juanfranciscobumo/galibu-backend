@@ -142,6 +142,7 @@ public class SecurityConfig {
                     "/api/auth/google",
                     "/api/auth/reactivate",
                     "/api/auth/reactivate-google",
+                    "/api/auth/logout",
                     "/api/auth/refresh",
                     "/api/auth/forgot-password",
                     "/api/auth/reset-password",

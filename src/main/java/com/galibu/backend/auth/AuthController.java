@@ -8,6 +8,8 @@ import com.galibu.backend.auth.dto.RefreshRequest;
 import com.galibu.backend.auth.dto.RegisterRequest;
 import com.galibu.backend.auth.dto.ResetPasswordRequest;
 import com.galibu.backend.devices.DeviceService;
+import com.galibu.backend.security.JwtService;
+import io.jsonwebtoken.Claims;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.slf4j.Logger;
@@ -15,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,10 +30,19 @@ public class AuthController {
 
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
+    private final DeviceService deviceService;
+    private final JwtService jwtService;
 
-    public AuthController(AuthService authService, PasswordResetService passwordResetService) {
+    public AuthController(
+        AuthService authService,
+        PasswordResetService passwordResetService,
+        DeviceService deviceService,
+        JwtService jwtService
+    ) {
         this.authService = authService;
         this.passwordResetService = passwordResetService;
+        this.deviceService = deviceService;
+        this.jwtService = jwtService;
     }
 
     @PostMapping("/register")
@@ -87,12 +99,43 @@ public class AuthController {
         return authService.reactivateWithGoogle(request);
     }
 
+    /**
+     * Cierra la sesión revocándola en el servidor. El endpoint es {@code permitAll}
+     * a propósito: debe funcionar también con el access token ya vencido (su firma
+     * se verifica igual), para que el refresh token no sobreviva a un logout.
+     * Sin credenciales resolubles es un no-op idempotente (204).
+     */
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(Authentication auth, DeviceService devices) {
+    public void logout(
+        @RequestHeader(value = "Authorization", required = false) String authorization,
+        Authentication authentication
+    ) {
+        String uid = null;
+        Integer tokenVersion = null;
+        if (authorization != null && authorization.startsWith("Bearer ")) {
+            try {
+                Claims claims = jwtService.parseAccessTokenAllowingExpired(
+                    authorization.substring(7).trim());
+                uid = claims.getSubject();
+                tokenVersion = claims.get("ver", Integer.class);
+            } catch (Exception ex) {
+                log.debug("auth logout sin bearer resoluble");
+            }
+        }
+        if (uid == null && authentication != null && authentication.isAuthenticated()
+            && !"anonymousUser".equals(authentication.getName())) {
+            // El filtro JWT ya validó firma, expiración y versión de este token.
+            uid = authentication.getName();
+        }
+        if (uid == null) {
+            log.debug("auth logout sin credenciales resolubles");
+            return;
+        }
         log.info("auth logout");
-        authService.logout(auth.getName());
-        devices.removeUserTokens(auth.getName());
+        if (authService.logout(uid, tokenVersion)) {
+            deviceService.removeUserTokens(uid);
+        }
     }
 
     @PostMapping("/refresh")

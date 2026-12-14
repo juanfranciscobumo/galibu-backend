@@ -1,9 +1,12 @@
 package com.galibu.backend.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -246,5 +249,37 @@ class AuthServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
             () -> service.reactivate(req));
         assertEquals(HttpStatus.GONE, ex.getStatusCode());
+    }
+
+    @Test
+    void logoutWithMatchingVersionRevokesTokens() {
+        User user = new User();
+        user.setId("u1");
+        user.setTokenVersion(2);
+        when(users.findById("u1")).thenReturn(Optional.of(user));
+        when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertTrue(service.logout("u1", 2));
+        assertEquals(3, user.getTokenVersion());
+    }
+
+    @Test
+    void logoutWithStaleVersionDoesNotRevokeAgain() {
+        User user = new User();
+        user.setId("u1");
+        user.setTokenVersion(5);
+        when(users.findById("u1")).thenReturn(Optional.of(user));
+
+        assertFalse(service.logout("u1", 2));
+        assertEquals(5, user.getTokenVersion());
+        verify(users, never()).save(any(User.class));
+    }
+
+    @Test
+    void logoutUnknownUserIsNoOp() {
+        when(users.findById("missing")).thenReturn(Optional.empty());
+
+        assertFalse(service.logout("missing", 0));
+        verify(users, never()).save(any(User.class));
     }
 }
