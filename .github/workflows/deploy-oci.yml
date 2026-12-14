@@ -70,21 +70,25 @@ jobs:
             else
               echo "Storage: variable FIREBASE_STORAGE_BUCKET no disponible"
             fi
-            # Correo de recuperación (Resend HTTPS): se inyecta igual que Firebase
-            # cuando existe el secret; sin él queda el valor manual previo del
-            # .env de la VM (si lo hay) o deshabilitado (503 honesto).
-            if [ -n "${RESEND_API_KEY:-}" ]; then
-              grep -v '^RESEND_API_KEY=' .env > .env.tmp || true
-              mv .env.tmp .env
-              printf 'RESEND_API_KEY=%s\n' "$RESEND_API_KEY" >> .env
-              echo "Correo (Resend): credenciales inyectadas en .env"
-            else
-              echo "Correo (Resend): secret RESEND_API_KEY no disponible"
-            fi
-            if [ -n "${RESEND_FROM:-}" ]; then
-              grep -v '^RESEND_FROM=' .env > .env.tmp || true
-              mv .env.tmp .env
-              printf 'RESEND_FROM=%s\n' "$RESEND_FROM" >> .env
-              echo "Correo (Resend): remitente configurado en .env"
-            fi
+            # Correo de recuperación (Resend HTTPS): best-effort, nunca aborta
+            # el deploy. Sin secret queda el valor manual previo del .env de la
+            # VM (si lo hay) o deshabilitado (503 honesto). Se usan guardas
+            # simples: la expansión ${VAR:-} se rompe en la action SSH cuando
+            # el secret no existe.
+            {
+              if [ -n "$RESEND_API_KEY" ]; then
+                grep -v '^RESEND_API_KEY=' .env > .env.tmp || true
+                mv .env.tmp .env
+                printf 'RESEND_API_KEY=%s\n' "$RESEND_API_KEY" >> .env
+                echo "Correo (Resend): credenciales inyectadas en .env"
+              else
+                echo "Correo (Resend): secret RESEND_API_KEY no disponible"
+              fi
+              if [ -n "$RESEND_FROM" ]; then
+                grep -v '^RESEND_FROM=' .env > .env.tmp || true
+                mv .env.tmp .env
+                printf 'RESEND_FROM=%s\n' "$RESEND_FROM" >> .env
+                echo "Correo (Resend): remitente configurado en .env"
+              fi
+            } || echo "Correo (Resend): bloque omitido por error, el deploy continua"
             bash scripts/deploy.sh
