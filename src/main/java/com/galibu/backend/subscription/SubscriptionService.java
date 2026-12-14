@@ -64,8 +64,10 @@ public class SubscriptionService {
 
     /**
      * Gate que se aplica antes de que el profesional tome un servicio nuevo
-     * (ofertar o aceptar una contratación directa). Lanza 402 para que la app
-     * abra el paywall; el cliente nunca ve este error porque no oferta.
+     * (ofertar, aceptar una contratación directa o ser aceptado por el cliente):
+     * el trabajo aún no cuenta en {@link #usedServices} porque cuenta desde
+     * ACCEPTED, así que el chequeo va antes de esa transición. Lanza 402 para
+     * que la app abra el paywall.
      */
     @Transactional
     public void assertCanWork(String uid) {
@@ -78,7 +80,30 @@ public class SubscriptionService {
         if (used < FREE_SERVICES) {
             return;
         }
-        throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
+        throw paymentRequired();
+    }
+
+    /**
+     * Gate al iniciar un servicio que ya pasó a ACCEPTED (y por tanto ya cuenta
+     * en {@link #usedServices}). Iniciar el trabajo dentro de la cuota gratuita
+     * está permitido; solo se bloquea si el acumulado supera la cuota, es decir,
+     * aceptaciones acumuladas por encima de lo gratis (p. ej. previas a este gate).
+     */
+    @Transactional
+    public void assertCanStartCountedService(String uid) {
+        User user = findOr404(uid);
+        refreshExpiry(user);
+        if (hasActiveAccess(user)) {
+            return;
+        }
+        if (usedServices(uid) <= FREE_SERVICES) {
+            return;
+        }
+        throw paymentRequired();
+    }
+
+    private ResponseStatusException paymentRequired() {
+        return new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
             "Usaste tus " + FREE_SERVICES + " servicios gratis. Activa Bues Pro "
                 + "para seguir tomando trabajos.");
     }

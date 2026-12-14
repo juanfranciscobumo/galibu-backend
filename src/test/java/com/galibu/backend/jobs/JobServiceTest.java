@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -483,5 +485,115 @@ class JobServiceTest {
         ResponseStatusException blocked2 = assertThrows(ResponseStatusException.class,
             () -> service.delete("client-1", "j1"));
         assertEquals(HttpStatus.CONFLICT, blocked2.getStatusCode());
+    }
+
+    private ResponseStatusException quotaExhausted() {
+        return new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
+            "Usaste tus 3 servicios gratis. Activa Bues Pro para seguir tomando trabajos.");
+    }
+
+    @Test
+    void applyBlockedWhenFreeQuotaExhausted() {
+        Job parent = job("parent");
+        parent.setStatus("OPEN");
+        parent.setClientId("client-1");
+        when(jobs.findById("parent")).thenReturn(Optional.of(parent));
+        User pro = client("pro-1");
+        pro.setRole("PROFESSIONAL");
+        when(users.findById("pro-1")).thenReturn(Optional.of(pro));
+        when(jobs.findByParentJobIdAndProfessionalId("parent", "pro-1")).thenReturn(List.of());
+        doThrow(quotaExhausted()).when(subscriptions).assertCanWork("pro-1");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.apply("pro-1", "parent"));
+        assertEquals(HttpStatus.PAYMENT_REQUIRED, ex.getStatusCode());
+        verify(jobs, never()).save(any(Job.class));
+    }
+
+    @Test
+    void applyAllowedWhenQuotaAvailableVerifiesGate() {
+        Job parent = job("parent");
+        parent.setStatus("OPEN");
+        parent.setClientId("client-1");
+        when(jobs.findById("parent")).thenReturn(Optional.of(parent));
+        User pro = client("pro-1");
+        pro.setRole("PROFESSIONAL");
+        when(users.findById("pro-1")).thenReturn(Optional.of(pro));
+        when(jobs.findByParentJobIdAndProfessionalId("parent", "pro-1")).thenReturn(List.of());
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+
+        JobDto app = service.apply("pro-1", "parent");
+
+        assertEquals("NEGOTIATING", app.getStatus());
+        verify(subscriptions).assertCanWork("pro-1");
+    }
+
+    @Test
+    void clientAcceptBlockedWhenProfessionalQuotaExhausted() {
+        Job child = job("app_1");
+        child.setParentJobId("parent");
+        child.setStatus("NEGOTIATING");
+        child.setProfessionalId("pro-1");
+        child.setClientId("client-1");
+        Job parent = job("parent");
+        parent.setStatus("OPEN");
+        parent.setClientId("client-1");
+        when(jobs.findById("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findById("parent")).thenReturn(Optional.of(parent));
+        doThrow(quotaExhausted()).when(subscriptions).assertCanWork("pro-1");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.clientAccept("client-1", "app_1"));
+        assertEquals(HttpStatus.PAYMENT_REQUIRED, ex.getStatusCode());
+        assertEquals("NEGOTIATING", child.getStatus());
+        verify(jobs, never()).save(any(Job.class));
+    }
+
+    @Test
+    void professionalAcceptBlockedWhenQuotaExhausted() {
+        Job j = job("j1");
+        j.setStatus("NEGOTIATING");
+        j.setProfessionalId("pro-1");
+        j.setClientId("client-1");
+        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        doThrow(quotaExhausted()).when(subscriptions).assertCanWork("pro-1");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.professionalAccept("pro-1", "j1"));
+        assertEquals(HttpStatus.PAYMENT_REQUIRED, ex.getStatusCode());
+        assertEquals("NEGOTIATING", j.getStatus());
+        verify(jobs, never()).save(any(Job.class));
+    }
+
+    @Test
+    void startDirectServiceBlockedWhenQuotaExhausted() {
+        Job j = job("j1");
+        j.setStatus("NEGOTIATING");
+        j.setProfessionalId("pro-1");
+        j.setVerificationCode("123456");
+        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        doThrow(quotaExhausted()).when(subscriptions).assertCanWork("pro-1");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.startService("pro-1", "j1", "123456"));
+        assertEquals(HttpStatus.PAYMENT_REQUIRED, ex.getStatusCode());
+        assertEquals("NEGOTIATING", j.getStatus());
+        verify(jobs, never()).save(any(Job.class));
+    }
+
+    @Test
+    void startAcceptedServiceUsesCountedGate() {
+        Job j = job("j1");
+        j.setStatus("ACCEPTED");
+        j.setProfessionalId("pro-1");
+        j.setVerificationCode("123456");
+        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+
+        JobDto started = service.startService("pro-1", "j1", "123456");
+
+        assertEquals("IN_PROGRESS", started.getStatus());
+        verify(subscriptions).assertCanStartCountedService("pro-1");
+        verify(subscriptions, never()).assertCanWork(any());
     }
 }

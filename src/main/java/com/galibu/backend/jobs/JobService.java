@@ -224,6 +224,9 @@ public class JobService {
                 application = existing;
             }
         }
+        // Paywall: sin cuota gratuita disponible ni plan activo no se ofertan
+        // servicios nuevos. La postulación existente activa ya retornó arriba.
+        subscriptions.assertCanWork(uid);
         boolean reactivated = application != null;
         if (application == null) {
             application = new Job();
@@ -296,6 +299,9 @@ public class JobService {
                     "Ya elegiste a un profesional para esta solicitud");
             }
         }
+        // Paywall: este ACCEPTED cuenta como servicio del profesional; sin cuota
+        // disponible ni plan activo no se acepta (evita acumular aceptados gratis).
+        subscriptions.assertCanWork(job.getProfessionalId());
         job.setStatus("ACCEPTED");
         Job saved = jobs.save(job);
         chat.postSystemMessage(jobId, "Sistema",
@@ -374,6 +380,8 @@ public class JobService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "La solicitud no está en negociación");
         }
+        // Paywall: este ACCEPTED cuenta como servicio; exigir cuota o plan activo.
+        subscriptions.assertCanWork(uid);
         job.setStatus("ACCEPTED");
         Job saved = jobs.save(job);
         chat.postSystemMessage(jobId, "Sistema",
@@ -514,6 +522,14 @@ public class JobService {
         if (expectedCode == null || !expectedCode.equals(verificationCode)) {
             recordStartServiceFailure(uid, jobId);
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Código de verificación inválido");
+        }
+        // Paywall al iniciar: un direct hire en NEGOTIATING aún no cuenta como
+        // servicio (gate previo a contar); uno ya ACCEPTED ya contó al aceptar
+        // y solo se bloquea si el acumulado supera la cuota gratuita.
+        if ("ACCEPTED".equals(job.getStatus())) {
+            subscriptions.assertCanStartCountedService(uid);
+        } else {
+            subscriptions.assertCanWork(uid);
         }
         clearStartServiceFailures(uid, jobId);
         job.setStatus("IN_PROGRESS");
