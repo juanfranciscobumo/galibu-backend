@@ -111,7 +111,7 @@ sudo podman volume create galibu_caddy_config >/dev/null 2>&1 || true
 sudo podman rm -f galibu-caddy >/dev/null 2>&1 || true
 sudo podman run -d --name galibu-caddy --restart=unless-stopped --network galibu \
   -p 80:80 -p 443:443 \
-  -v /tmp/Caddyfile.deploy:/etc/caddy/Caddyfile:ro \
+  -v /tmp/Caddyfile.deploy:/etc/caddy/Caddyfile:ro,z \
   -v galibu_caddy_data:/data \
   -v galibu_caddy_config:/config \
   docker.io/library/caddy:2 >/dev/null
