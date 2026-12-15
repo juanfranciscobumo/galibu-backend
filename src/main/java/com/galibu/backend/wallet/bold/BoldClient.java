@@ -34,7 +34,14 @@ public class BoldClient {
         while (baseUrl.endsWith("/")) {
             baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
         }
-        this.rest = builder.baseUrl(baseUrl).build();
+        // Timeouts explícitos: sin ellos una caída de Bold puede colgar hilos
+        // (y transacciones) indefinidamente.
+        var httpClient = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(10))
+            .build();
+        var requestFactory = new org.springframework.http.client.JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(java.time.Duration.ofSeconds(15));
+        this.rest = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
     }
 
     public LinkResult createLink(double amount, String reference, String conceptLabel) {

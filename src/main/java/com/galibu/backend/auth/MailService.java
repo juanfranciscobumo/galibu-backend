@@ -95,7 +95,16 @@ public class MailService {
      */
     private boolean sendViaResend(String to, String subject, String body) {
         try {
-            RestClient client = RestClient.create("https://api.resend.com");
+            // Timeouts explícitos: sin ellos un Resend colgado retendría el hilo.
+            var httpClient = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(10))
+                .build();
+            var factory = new org.springframework.http.client.JdkClientHttpRequestFactory(httpClient);
+            factory.setReadTimeout(java.time.Duration.ofSeconds(15));
+            RestClient client = RestClient.builder()
+                .baseUrl("https://api.resend.com")
+                .requestFactory(factory)
+                .build();
             ResponseEntity<Map> resp = client.post()
                 .uri("/emails")
                 .header("Authorization", "Bearer " + resendApiKey)

@@ -139,6 +139,7 @@ public class SecurityConfig {
                 // Ingesta pública de logs (POST) sí, lectura (GET) no: el monitor
                 // usa su propia ruta protegida /api/monitor/front-logs.
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/front-logs").hasRole("MONITOR")
+                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/geo/**").hasAnyRole("PROFESSIONAL", "BOTH")
                 .requestMatchers(
                     "/api/auth/register",
                     "/api/auth/login",

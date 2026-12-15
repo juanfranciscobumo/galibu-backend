@@ -30,12 +30,6 @@ public class BoldProperties {
     /** URL https a la que Bold redirige al terminar el pago. */
     private String callbackUrl = "https://galibu.app/bold/return";
 
-    /**
-     * Solo para el ambiente de pruebas de Bold: allí la firma del webhook se
-     * calcula con la llave secreta vacía. Nunca activar en producción.
-     */
-    private boolean testMode = false;
-
     private double minAmount = 1000.0;
 
     private double maxAmount = 5000000.0;

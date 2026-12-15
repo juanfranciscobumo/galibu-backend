@@ -38,7 +38,7 @@ class WalletServiceTest {
 
     @Test
     void creditExternalAddsBalanceAndRecords() {
-        when(users.findById("pro-1")).thenReturn(Optional.of(user("pro-1", 1000.0)));
+        when(users.findByIdForUpdate("pro-1")).thenReturn(Optional.of(user("pro-1", 1000.0)));
         when(transactions.save(any(WalletTransaction.class))).thenAnswer(i -> i.getArgument(0));
 
         WalletTransactionDto dto = service.creditExternal("pro-1", 50000.0, "Test");

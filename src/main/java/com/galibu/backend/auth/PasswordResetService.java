@@ -104,10 +104,18 @@ public class PasswordResetService {
         int attempts = 0;
         while (true) {
             try {
-                txTemplate.execute(status -> {
-                    doRequestReset(email);
-                    return null;
-                });
+                // Persistir el código en tx y enviar el correo FUERA: el envío
+                // (red) no debe retener la transacción ni la conexión de BD.
+                IssuedReset issued = txTemplate.execute(status -> doRequestReset(email));
+                if (issued != null) {
+                    try {
+                        mail.sendPasswordResetCode(email, issued.code());
+                    } catch (RuntimeException ex) {
+                        txTemplate.executeWithoutResult(status ->
+                            tokens.invalidateActiveForUser(issued.userId()));
+                        throw ex;
+                    }
+                }
                 return;
             } catch (CannotAcquireLockException ex) {
                 attempts++;
@@ -128,11 +136,14 @@ public class PasswordResetService {
         }
     }
 
-    private void doRequestReset(String email) {
+    private record IssuedReset(String code, String userId) {
+    }
+
+    private IssuedReset doRequestReset(String email) {
         Optional<User> userOpt = users.findByEmail(email);
-        if (userOpt.isEmpty()) return;
+        if (userOpt.isEmpty()) return null;
         User user = userOpt.get();
-        if (!user.isActive()) return;
+        if (!user.isActive()) return null;
 
         long now = System.currentTimeMillis();
         tokens.invalidateActiveForUser(user.getId());
@@ -147,12 +158,7 @@ public class PasswordResetService {
         token.setCreatedAt(now);
         token.setFailedAttempts(0);
         tokens.save(token);
-        try {
-            mail.sendPasswordResetCode(email, code);
-        } catch (RuntimeException ex) {
-            tokens.invalidateActiveForUser(user.getId());
-            throw ex;
-        }
+        return new IssuedReset(code, user.getId());
     }
 
     /**

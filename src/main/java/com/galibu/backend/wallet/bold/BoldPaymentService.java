@@ -20,7 +20,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -39,6 +41,7 @@ public class BoldPaymentService {
     private final UserRepository users;
     private final ObjectMapper mapper;
     private final SubscriptionService subscriptions;
+    private final TransactionTemplate txTemplate;
 
     public BoldPaymentService(
         BoldPaymentOrderRepository orders,
@@ -47,7 +50,8 @@ public class BoldPaymentService {
         WalletService wallet,
         UserRepository users,
         ObjectMapper mapper,
-        SubscriptionService subscriptions
+        SubscriptionService subscriptions,
+        PlatformTransactionManager txManager
     ) {
         this.orders = orders;
         this.bold = bold;
@@ -56,6 +60,7 @@ public class BoldPaymentService {
         this.users = users;
         this.mapper = mapper;
         this.subscriptions = subscriptions;
+        this.txTemplate = new TransactionTemplate(txManager);
     }
 
     /** Checkout de recarga de wallet (legado). */
@@ -68,6 +73,15 @@ public class BoldPaymentService {
      * WALLET suma saldo; SUBSCRIPTION activa el plan Pro del usuario.
      */
     public BoldCheckoutResponse createCheckout(
+        String userId, double amount, String concept, String plan
+    ) {
+        // Transaccional programático: la orden solo existe (y el link solo se
+        // devuelve) si todo confirma. Un crash a mitad revierte la orden en vez
+        // de dejarla huérfana en CREATING con un link ya creado en Bold.
+        return txTemplate.execute(status -> doCreateCheckout(userId, amount, concept, plan));
+    }
+
+    private BoldCheckoutResponse doCreateCheckout(
         String userId, double amount, String concept, String plan
     ) {
         validateAmount(amount);
@@ -123,7 +137,8 @@ public class BoldPaymentService {
         );
     }
 
-    @Transactional
+    // Sin @Transactional a nivel método: la llamada a Bold va fuera de la
+    // transacción y solo la aplicación del estado corre en txTemplate.
     public BoldOrderStatusResponse status(String userId, String orderId) {
         BoldPaymentOrder order = orders.findByIdAndUserId(orderId, userId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -136,29 +151,15 @@ public class BoldPaymentService {
                 BoldClient.LinkStatus providerStatus = bold.getLink(order.getPaymentLink());
                 log.info("Bold status consultado order={} link={} status={} total={}",
                     order.getId(), order.getPaymentLink(), providerStatus.status(), providerStatus.total());
-                applyProviderStatus(order.getId(), providerStatus);
+                txTemplate.executeWithoutResult(txStatus ->
+                    applyProviderStatus(order.getId(), providerStatus));
             } catch (Exception e) {
                 // Si Bold no responde, se conserva PENDING y la app puede reintentar.
                 log.warn("No se pudo consultar la orden Bold {}: {}", order.getId(), e.getClass().getSimpleName());
             }
         }
 
-        // En modo de pruebas, si Bold devuelve PROCESSING (pago iniciado pero no
-        // confirmado por la pasarela), se acredita el saldo para permitir pruebas
-        // end-to-end sin depender del webhook (que no puede llegar a localhost).
         BoldPaymentOrder fresh = orders.findById(orderId).orElse(order);
-        if ("PENDING".equals(fresh.getStatus()) && props.isTestMode()) {
-            try {
-                BoldClient.LinkStatus providerStatus = bold.getLink(fresh.getPaymentLink());
-                if (providerStatus != null && "PROCESSING".equalsIgnoreCase(providerStatus.status())) {
-                    log.info("Bold en modo prueba: acreditando orden PROCESSING order={}", fresh.getId());
-                    markPaid(fresh.getId(), "SANDBOX-" + fresh.getId(), "NEQUI (sandbox)");
-                    fresh = orders.findById(orderId).orElse(fresh);
-                }
-            } catch (Exception e) {
-                log.warn("No se pudo verificar PROCESSING en sandbox: {}", e.getClass().getSimpleName());
-            }
-        }
 
         double balance = users.findById(userId).map(User::getBalance).orElse(0.0);
         return new BoldOrderStatusResponse(
@@ -327,10 +328,6 @@ public class BoldPaymentService {
         try {
             String received = signature.trim().toLowerCase(Locale.ROOT);
             boolean valid = signatureMatches(rawBody, received, secret);
-            if (!valid && props.isTestMode()) {
-                // En el ambiente de pruebas Bold firma con la llave secreta vacía.
-                valid = signatureMatches(rawBody, received, "");
-            }
             if (!valid) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                     "Firma de Bold inválida.");

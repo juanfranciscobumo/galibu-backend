@@ -1,0 +1,14 @@
+# Nunca empacar secretos ni artefactos locales en la imagen.
+.git
+.gradle
+build
+bin
+logs
+*.log
+*.class
+.env
+.env.*
+**/application-local.yml
+galibu_dump.sql
+hs_err_*.log
+replay_*.log

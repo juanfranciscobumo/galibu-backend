@@ -11,6 +11,14 @@ public interface UserRepository extends JpaRepository<User, String> {
     Optional<User> findByEmail(String email);
 
     /**
+     * Lectura con lock pesimista de la fila del usuario: serializa los
+     * read-modify-write de dinero/suscripción/calificación entre sí.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findByIdForUpdate(@Param("id") String id);
+
+    /**
      * Directorio público: solo cuentas activas. Una cuenta desactivada o
      * anonimizada no debe seguir apareciendo como profesional disponible.
      */

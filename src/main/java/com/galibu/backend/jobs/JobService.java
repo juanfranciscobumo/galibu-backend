@@ -19,6 +19,8 @@ import java.util.concurrent.ConcurrentMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -141,6 +143,8 @@ public class JobService {
         job.setSource(normalizeSource(req.getSource()));
         // Código de verificación de 6 dígitos para iniciar el servicio.
         job.setVerificationCode(String.format("%06d", new SecureRandom().nextInt(1000000)));
+        com.galibu.backend.common.PhotoUrlValidator.validatePipeSeparated(
+            req.getPhotos(), "Las fotos de la solicitud");
         job.setPhotos(req.getPhotos());
         if (req.getProfessionalId() != null && !req.getProfessionalId().isBlank()) {
             if (uid.equals(req.getProfessionalId())) {
@@ -173,18 +177,35 @@ public class JobService {
                 chat.invalidateJobCache(saved.getId());
             }
         } else {
-            // Nueva solicitud abierta: avisar a profesionales con categoría compatible
-            // (o sin categoría definida) para que la vean al instante.
+            // Nueva solicitud abierta: avisar a profesionales con categoría
+            // compatible tras el commit (los pushes FCM van fuera de la tx
+            // para no retener la conexión mientras se notifica a cada uno).
             String cat = saved.getCategory() == null ? "" : saved.getCategory().trim().toLowerCase();
-            for (User pro : users.findActiveByRoleInOrderByNameAsc(List.of("PROFESSIONAL", "BOTH"))) {
-                if (pro.getId().equals(saved.getClientId())) continue;
-                String proCat = pro.getWorkCategory() == null ? "" : pro.getWorkCategory().trim().toLowerCase();
-                boolean match = cat.isBlank() || proCat.isBlank()
-                    || proCat.contains(cat) || cat.contains(proCat);
-                if (match) {
-                    notifications.notifyUser(pro.getId(), "Nueva solicitud disponible",
-                        "Nueva solicitud: '" + saved.getTitle() + "' en " + saved.getMunicipality() + ".", saved.getId());
+            String savedId = saved.getId();
+            String savedTitle = saved.getTitle();
+            String savedMunicipality = saved.getMunicipality();
+            String savedClientId = saved.getClientId();
+            Runnable fanOut = () -> {
+                for (User pro : users.findActiveByRoleInOrderByNameAsc(List.of("PROFESSIONAL", "BOTH"))) {
+                    if (pro.getId().equals(savedClientId)) continue;
+                    String proCat = pro.getWorkCategory() == null ? "" : pro.getWorkCategory().trim().toLowerCase();
+                    boolean match = cat.isBlank() || proCat.isBlank()
+                        || proCat.contains(cat) || cat.contains(proCat);
+                    if (match) {
+                        notifications.notifyUser(pro.getId(), "Nueva solicitud disponible",
+                            "Nueva solicitud: '" + savedTitle + "' en " + savedMunicipality + ".", savedId);
+                    }
                 }
+            };
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        fanOut.run();
+                    }
+                });
+            } else {
+                fanOut.run();
             }
         }
         return JobDto.from(saved, uid);

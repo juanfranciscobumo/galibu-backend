@@ -47,17 +47,40 @@ class BoldPaymentServiceTest {
     void setUp() {
         BoldProperties props = new BoldProperties();
         props.setSecretKey("configured-secret");
-        props.setTestMode(true);
         service = new BoldPaymentService(
-            orders, bold, props, wallet, users, new ObjectMapper(), subscriptions);
+            orders, bold, props, wallet, users, new ObjectMapper(), subscriptions, fakeTxManager());
+    }
+
+    private static org.springframework.transaction.PlatformTransactionManager fakeTxManager() {
+        org.springframework.transaction.PlatformTransactionManager txManager =
+            org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
+        org.mockito.Mockito.lenient().when(txManager.getTransaction(
+            org.mockito.ArgumentMatchers.any(org.springframework.transaction.TransactionDefinition.class)))
+            .thenAnswer(inv -> {
+                org.springframework.transaction.TransactionStatus status =
+                    org.mockito.Mockito.mock(org.springframework.transaction.TransactionStatus.class);
+                org.mockito.Mockito.when(status.isNewTransaction()).thenReturn(true);
+                return status;
+            });
+        return txManager;
     }
 
     @Test
-    void acceptsEmptySecretSignatureInTestMode() throws Exception {
+    void rejectsEmptySecretSignatureEvenInTestMode() throws Exception {
+        String body = "{\"type\":\"SALE_APPROVED\",\"data\":{\"metadata\":{\"reference\":\"LNK_TEST\"}}}";
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+            () -> service.handleWebhook(body, sign(body, "")));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
+    }
+
+    @Test
+    void acceptsSignatureWithConfiguredSecret() throws Exception {
         String body = "{\"type\":\"SALE_APPROVED\",\"data\":{\"metadata\":{\"reference\":\"LNK_TEST\"}}}";
         when(orders.findByPaymentLink("LNK_TEST")).thenReturn(Optional.empty());
 
-        assertDoesNotThrow(() -> service.handleWebhook(body, sign(body, "")));
+        assertDoesNotThrow(() -> service.handleWebhook(body, sign(body, "configured-secret")));
     }
 
     @Test

@@ -77,10 +77,12 @@ public class RatingService {
         jobs.save(job);
 
         // Promedio del calificado con todas sus calificaciones recibidas.
+        // Lock pesimista: serializa recomputos concurrentes del mismo usuario.
         List<Rating> received = ratings.findByRatedIdOrderByCreatedAtDesc(ratedId);
         double avg = received.stream().mapToInt(Rating::getStars).average().orElse(req.getStars());
-        rated.setRating((float) avg);
-        users.save(rated);
+        User lockedRated = users.findByIdForUpdate(ratedId).orElse(rated);
+        lockedRated.setRating((float) avg);
+        users.save(lockedRated);
 
         notifications.notifyUser(ratedId, "Nueva calificación",
             "Te calificaron con " + req.getStars() + " estrella(s) por '" + job.getTitle() + "'.", jobId);

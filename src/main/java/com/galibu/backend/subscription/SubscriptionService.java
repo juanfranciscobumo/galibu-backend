@@ -137,7 +137,8 @@ public class SubscriptionService {
             // Idempotente: el polling y el webhook pueden confirmar el mismo pago.
             return me(uid);
         }
-        User user = findOr404(uid);
+        User user = users.findByIdForUpdate(uid).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
         refreshExpiry(user);
         long now = System.currentTimeMillis();
         long base = hasActiveAccess(user) && user.getSubscriptionExpiresAt() != null

@@ -40,7 +40,8 @@ public class WalletService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "El monto debe ser mayor a cero");
         }
-        User user = findUserOr404(uid);
+        User user = users.findByIdForUpdate(uid).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
         user.setBalance(user.getBalance() + amount);
         users.save(user);
         return WalletTransactionDto.from(record(

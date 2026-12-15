@@ -40,7 +40,7 @@ public class GeoController {
     public record DepartmentTreeDto(String name, List<String> municipalities) {
     }
 
-    public record CategoryRequest(String name) {
+    public record CategoryRequest(@jakarta.validation.constraints.NotBlank String name) {
     }
 
     @GetMapping("/departments")
