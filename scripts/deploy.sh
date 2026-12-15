@@ -104,7 +104,7 @@ sudo podman ps
 HTTPS_HOST="${HTTPS_HOST:-129.38.111.104}"
 # OJO: el Caddyfile va en /tmp (644): bajo $HOME (700) el usuario del
 # contenedor no puede leerlo ("permission denied" al arrancar).
-printf '%s {\n\treverse_proxy galibu-backend:8080\n\tencode gzip\n}\n' "${HTTPS_HOST}" > /tmp/Caddyfile.deploy
+printf '%s {\n\ttls force_automate {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t\tdisable_tlsalpn_challenge\n\t\t}\n\t}\n\treverse_proxy galibu-backend:8080\n\tencode gzip\n}\n' "${HTTPS_HOST}" > /tmp/Caddyfile.deploy
 chmod 644 /tmp/Caddyfile.deploy
 sudo podman volume create galibu_caddy_data >/dev/null 2>&1 || true
 sudo podman volume create galibu_caddy_config >/dev/null 2>&1 || true
