@@ -30,7 +30,7 @@ services:
     env_file:
       - .env
     environment:
-      - DB_URL=jdbc:mysql://db:3306/galibu?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&useUnicode=true&characterEncoding=UTF-8
+      - DB_URL=jdbc:mysql://db:3306/galibu?sslMode=PREFERRED&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&useUnicode=true&characterEncoding=UTF-8
       - DB_USER=galibu
       - DB_PASSWORD=${DB_PASSWORD}
     depends_on:

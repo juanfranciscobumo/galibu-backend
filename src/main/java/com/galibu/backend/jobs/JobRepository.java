@@ -38,6 +38,8 @@ public interface JobRepository extends JpaRepository<Job, String> {
 
     List<Job> findByClientIdOrProfessionalIdOrderByCreatedAtDesc(String clientId, String professionalId);
 
+    boolean existsByClientIdAndProfessionalId(String clientId, String professionalId);
+
     /** Versión de los trabajos propios del usuario (para el sondeo de sincronización). */
     @Query("select max(j.updatedAt) from Job j "
         + "where j.clientId = :uid or j.professionalId = :uid")
@@ -73,4 +75,14 @@ public interface JobRepository extends JpaRepository<Job, String> {
         + "j.clientReviewOfPro = null, j.proReviewOfClient = null "
         + "where j.professionalId = :uid")
     int anonymizeAsProfessional(@Param("uid") String uid, @Param("name") String name);
+
+    /** Borra las fotos de los trabajos del usuario (privacidad al anonimizar). */
+    @Modifying
+    @Query("update Job j set j.photos = null where j.clientId = :uid")
+    int clearPhotosAsClient(@Param("uid") String uid);
+
+    /** Borra las fotos de los trabajos del usuario como profesional. */
+    @Modifying
+    @Query("update Job j set j.photos = null where j.professionalId = :uid")
+    int clearPhotosAsProfessional(@Param("uid") String uid);
 }

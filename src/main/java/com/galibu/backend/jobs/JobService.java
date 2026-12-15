@@ -111,6 +111,17 @@ public class JobService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo un cliente puede crear solicitudes");
         }
         rejectDuplicateActiveRequest(uid, req);
+        // Anti-spam de fan-out: crear una solicitud abierta notifica a todos los
+        // profesionales compatibles; limitar el ritmo de creación por cliente.
+        long recentCutoff = System.currentTimeMillis() - 3_600_000L;
+        long recentOpen = jobs.findByClientIdOrderByCreatedAtDesc(uid).stream()
+            .filter(j -> j.getCreatedAt() >= recentCutoff
+                && ("OPEN".equals(j.getStatus()) || "NEGOTIATING".equals(j.getStatus())))
+            .count();
+        if (recentOpen >= 10) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                "Has creado demasiadas solicitudes en poco tiempo. Inténtalo más tarde.");
+        }
 
         // Hilo de consulta directa (chat_...): reutilizar el activo existente
         // para el mismo par (cliente, profesional) en vez de crear duplicados.
@@ -219,8 +230,11 @@ public class JobService {
     @Transactional
     public JobDto apply(String uid, String jobId) {
         Job parent = findOr404(jobId);
-        // Reintento sobre una postulación ya creada: responderla tal cual.
-        if (parent.getParentJobId() != null && !parent.getParentJobId().isBlank()) {
+        // Reintento sobre una postulación ya creada: responderla tal cual SOLO
+        // a sus participantes; a terceros se le aplican las validaciones de
+        // abajo (rol/propia solicitud) sin filtrar el DTO.
+        if (parent.getParentJobId() != null && !parent.getParentJobId().isBlank()
+            && (uid.equals(parent.getClientId()) || uid.equals(parent.getProfessionalId()))) {
             return JobDto.from(parent, uid);
         }
         User pro = findUserOr404(uid);
@@ -565,6 +579,16 @@ public class JobService {
         return JobDto.from(saved, uid);
     }
 
+    private void incrementCompletedJobs(String uid) {
+        if (uid == null || uid.isBlank()) {
+            return;
+        }
+        users.findById(uid).ifPresent(u -> {
+            u.setCompletedJobs(u.getCompletedJobs() + 1);
+            users.save(u);
+        });
+    }
+
     @Transactional
     public JobDto finishService(String uid, String jobId, Integer stars, String comment) {
         Job job = findOr404(jobId);
@@ -597,6 +621,8 @@ public class JobService {
         job.setStatus("COMPLETED");
         job.setCounterOfferSender(null);
         jobs.save(job);
+        incrementCompletedJobs(job.getProfessionalId());
+        incrementCompletedJobs(job.getClientId());
         closeParentIfApplication(job);
         chat.postSystemMessage(jobId, "Sistema",
             "¡Servicio finalizado! Ya puedes calificar el trabajo realizado.");

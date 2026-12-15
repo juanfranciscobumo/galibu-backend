@@ -51,8 +51,15 @@ public class WalletService {
 
     @Transactional(readOnly = true)
     public List<WalletTransactionDto> history(String uid) {
+        return history(uid, 100);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WalletTransactionDto> history(String uid, int limit) {
         findUserOr404(uid);
-        return transactions.findByUserIdOrderByCreatedAtDesc(uid).stream()
+        int safeLimit = Math.max(1, Math.min(limit, 500));
+        return transactions.findByUserIdOrderByCreatedAtDesc(
+                uid, org.springframework.data.domain.PageRequest.of(0, safeLimit)).stream()
             .map(WalletTransactionDto::from).toList();
     }
 

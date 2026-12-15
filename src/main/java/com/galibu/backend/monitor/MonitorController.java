@@ -296,7 +296,8 @@ public class MonitorController {
         @RequestBody Map<String, Object> body
     ) {
         String value = body == null ? null : String.valueOf(body.get("value"));
-        String changedBy = body == null ? null : (String) body.get("changedBy");
+        Object changedByRaw = body == null ? null : body.get("changedBy");
+        String changedBy = changedByRaw == null ? null : String.valueOf(changedByRaw);
         Map<String, Object> updated = config.update(key, value, changedBy);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("item", updated);

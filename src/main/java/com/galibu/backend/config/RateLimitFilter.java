@@ -15,6 +15,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Rate limiter simple para endpoints de autenticación.
  * Limita a 5 intentos por IP cada 60 segundos en /api/auth/login y /api/auth/register.
+ *
+ * OJO (instancia única): contadores en memoria del proceso; con N instancias
+ * el límite efectivo se multiplica por N. Mover a Redis al escalar.
  */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {

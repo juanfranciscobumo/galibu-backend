@@ -26,6 +26,12 @@ public interface UserRepository extends JpaRepository<User, String> {
         + "order by u.name asc")
     List<User> findActiveByRoleInOrderByNameAsc(@Param("roles") java.util.Collection<String> roles);
 
+    @Query("select u from User u where u.role in :roles and u.accountStatus = 'ACTIVE' "
+        + "order by u.name asc")
+    List<User> findActiveByRoleInOrderByNameAsc(
+        @Param("roles") java.util.Collection<String> roles,
+        org.springframework.data.domain.Pageable pageable);
+
     List<User> findByAccountStatusAndPurgeAtLessThanEqual(String accountStatus, long now);
 
     /** Versión del perfil propio (cambia al editar datos, plan o calificación). */

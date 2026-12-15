@@ -31,7 +31,7 @@ echo "== Respaldo previo =="
 bash "$SCRIPT_DIR/backup-db.sh"
 
 run_sql() {
-  sudo podman exec -i galibu-db mysql -uroot -p"$LOCAL_ROOT_PASS" "$LOCAL_DB"
+  sudo MYSQL_PWD="$LOCAL_ROOT_PASS" podman exec -i -e MYSQL_PWD galibu-db mysql -uroot "$LOCAL_DB"
 }
 
 echo "== Solicitud a eliminar =="

@@ -45,13 +45,16 @@ fi
 if ! sudo podman container exists galibu-db 2>/dev/null; then
   echo "Creando contenedor MySQL local..."
   sudo podman volume create galibu_db_data >/dev/null 2>&1 || true
+  # Credenciales por archivo temporal 600 (no en argv de podman).
+  MYSQL_ENV_FILE="$(mktemp)"
+  chmod 600 "$MYSQL_ENV_FILE"
+  printf 'MYSQL_DATABASE=%s\nMYSQL_USER=%s\nMYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n' \
+    "$LOCAL_DB" "$LOCAL_USER" "$LOCAL_PASS" "$LOCAL_ROOT_PASS" > "$MYSQL_ENV_FILE"
   sudo podman run -d --name galibu-db --restart=unless-stopped --network galibu \
-    -e MYSQL_DATABASE="$LOCAL_DB" \
-    -e MYSQL_USER="$LOCAL_USER" \
-    -e MYSQL_PASSWORD="$LOCAL_PASS" \
-    -e MYSQL_ROOT_PASSWORD="$LOCAL_ROOT_PASS" \
+    --env-file "$MYSQL_ENV_FILE" \
     -v galibu_db_data:/var/lib/mysql \
     "$MYSQL_IMAGE" >/dev/null
+  rm -f "$MYSQL_ENV_FILE"
 else
   sudo podman start galibu-db >/dev/null 2>&1 || true
 fi

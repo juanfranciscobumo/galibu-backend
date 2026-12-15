@@ -22,8 +22,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class StorageController {
 
     private static final long MAX_UPLOAD_BYTES = 10L * 1024 * 1024;
+    private static final long MAX_TOTAL_BYTES = 100L * 1024 * 1024;
     private static final int MAX_FILES_PER_REQUEST = 30;
+    private static final int MAX_UPLOADS_PER_HOUR = 300;
     private static final Set<String> KINDS = Set.of("profile", "work", "chat");
+
+    // Cuota por usuario en memoria (una instancia): mitiga abuso de Storage;
+    // al escalar a varias instancias debe moverse a un store compartido.
+    private final java.util.concurrent.ConcurrentHashMap<String, List<Long>> uploadTimestamps =
+        new java.util.concurrent.ConcurrentHashMap<>();
 
     private final FirebaseStorageService storage;
     private final JobRepository jobs;
@@ -44,6 +51,7 @@ public class StorageController {
         @RequestParam(required = false) String imageId,
         @RequestParam(required = false) String jobId
     ) {
+        checkUploadQuota(auth.getName(), 1);
         return uploadOne(auth, kindRaw, file, photoId, imageId, jobId);
     }
 
@@ -69,20 +77,77 @@ public class StorageController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Demasiadas imágenes. El máximo es " + MAX_FILES_PER_REQUEST);
         }
-        List<UploadResponse> results = new ArrayList<>(files.size());
+        long totalBytes = files.stream().mapToLong(MultipartFile::getSize).sum();
+        if (totalBytes > MAX_TOTAL_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                "Las imágenes superan el tamaño máximo por solicitud");
+        }
+        checkUploadQuota(auth.getName(), files.size());
+        // Validar TODOS los archivos antes de subir el primero: un archivo
+        // inválido no debe dejar objetos huérfanos de los ya subidos.
+        List<PreparedUpload> prepared = new ArrayList<>(files.size());
         for (int i = 0; i < files.size(); i++) {
             MultipartFile file = files.get(i);
-            // Los ids base se sufijan con el índice; en kind=profile el backend
-            // sigue usando el nombre `avatar`, pero si no es deseado se recomienda
-            // usar /upload una vez. No se rechaza por compatibilidad.
             String photoIdForFile = appendIndex(photoId, i, "work");
             String imageIdForFile = appendIndex(imageId, i, "image");
-            results.add(uploadOne(auth, kindRaw, file, photoIdForFile, imageIdForFile, jobId));
+            prepared.add(prepare(auth, kindRaw, file, photoIdForFile, imageIdForFile, jobId));
+        }
+        List<UploadResponse> results = new ArrayList<>(prepared.size());
+        List<String> uploadedPaths = new ArrayList<>(prepared.size());
+        try {
+            for (PreparedUpload item : prepared) {
+                FirebaseStorageService.UploadResult result =
+                    storage.uploadImage(item.objectPath(), item.bytes(), item.contentType());
+                uploadedPaths.add(result.path());
+                results.add(new UploadResponse(result.url(), result.path(), result.contentType()));
+            }
+        } catch (RuntimeException ex) {
+            for (String path : uploadedPaths) {
+                try {
+                    storage.deleteByPath(path);
+                } catch (Exception ignored) {
+                    // limpieza best-effort
+                }
+            }
+            throw ex;
         }
         return results;
     }
 
+    private record PreparedUpload(byte[] bytes, String contentType, String objectPath) {
+    }
+
+    private void checkUploadQuota(String uid, int count) {
+        long now = System.currentTimeMillis();
+        long cutoff = now - 3_600_000L;
+        List<Long> stamps = uploadTimestamps.computeIfAbsent(uid, k -> new ArrayList<>());
+        synchronized (stamps) {
+            stamps.removeIf(ts -> ts < cutoff);
+            if (stamps.size() + count > MAX_UPLOADS_PER_HOUR) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Demasiadas imágenes subidas recientemente. Inténtalo más tarde.");
+            }
+            for (int i = 0; i < count; i++) {
+                stamps.add(now);
+            }
+        }
+    }
+
     private UploadResponse uploadOne(
+        Authentication auth,
+        String kindRaw,
+        MultipartFile file,
+        String photoId,
+        String imageId,
+        String jobId
+    ) {
+        PreparedUpload prepared = prepare(auth, kindRaw, file, photoId, imageId, jobId);
+        FirebaseStorageService.UploadResult result =
+            storage.uploadImage(prepared.objectPath(), prepared.bytes(), prepared.contentType());
+        return new UploadResponse(result.url(), result.path(), result.contentType());
+    }
+
+    private PreparedUpload prepare(
         Authentication auth,
         String kindRaw,
         MultipartFile file,
@@ -149,8 +214,7 @@ public class StorageController {
             objectPath = "chat_images/" + safeJobId + "_" + safeImageId + "." + extension;
         }
 
-        FirebaseStorageService.UploadResult result = storage.uploadImage(objectPath, bytes, contentType);
-        return new UploadResponse(result.url(), result.path(), result.contentType());
+        return new PreparedUpload(bytes, contentType, objectPath);
     }
 
     private static String appendIndex(String raw, int index, String fallback) {

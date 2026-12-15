@@ -145,6 +145,29 @@ class StorageControllerTest {
         return new MockMultipartFile("file", "image.png", MediaType.IMAGE_PNG_VALUE, PNG);
     }
 
+    @Test
+    void uploadMultipleInvalidFileUploadsNothing() {
+        MockMultipartFile invalid = new MockMultipartFile(
+            "file", "x.bin", "application/octet-stream", new byte[]{1, 2, 3});
+
+        assertThatThrownBy(() -> controller.uploadMultiple(auth, "work", List.of(png(), invalid), null, null, null))
+            .isInstanceOfSatisfying(ResponseStatusException.class, ex ->
+                assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(storage, never()).uploadImage(anyString(), any(byte[].class), anyString());
+    }
+
+    @Test
+    void uploadMultipleCleansUpUploadedFilesWhenLaterUploadFails() {
+        when(storage.uploadImage(anyString(), any(byte[].class), anyString()))
+            .thenAnswer(invocation -> new FirebaseStorageService.UploadResult(
+                "https://example.com/x", invocation.getArgument(0), invocation.getArgument(2)))
+            .thenThrow(new RuntimeException("storage caído"));
+
+        assertThatThrownBy(() -> controller.uploadMultiple(auth, "work", List.of(png(), png()), "pf", null, null))
+            .isInstanceOf(RuntimeException.class);
+        verify(storage).deleteByPath("work_photos/user-1_pf_0.png");
+    }
+
     private void mockSuccessfulUpload() {
         when(storage.uploadImage(anyString(), any(byte[].class), anyString())).thenAnswer(invocation ->
             new FirebaseStorageService.UploadResult(

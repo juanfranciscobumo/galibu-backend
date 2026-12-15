@@ -24,6 +24,8 @@ public class ChatService {
     private final ChatMessageRepository messages;
     // Caché corto de trabajos para evitar una consulta a la BD en cada
     // operación de chat (la BD remota tiene ~300 ms de latencia).
+    // OJO (instancia única): la invalidación es local al proceso; con varias
+    // instancias otra puede servir un job hasta 3 s después de cancelado.
     private final ConcurrentMap<String, Job> jobCache = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Long> jobCacheTime = new ConcurrentHashMap<>();
     private static final long JOB_CACHE_TTL_MS = 3_000L;

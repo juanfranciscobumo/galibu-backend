@@ -93,7 +93,12 @@ public class GeoController {
         if (categories.existsByName(name)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La categoría ya existe");
         }
-        Category saved = categories.save(new Category(null, name));
+        Category saved;
+        try {
+            saved = categories.saveAndFlush(new Category(null, name));
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La categoría ya existe");
+        }
         log.info("geo addCategory name={} id={}", name, saved.getId());
         return new NamedDto(saved.getId(), saved.getName());
     }

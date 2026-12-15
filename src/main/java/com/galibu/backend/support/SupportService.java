@@ -57,7 +57,14 @@ public class SupportService {
         conversation.setUserEmail(user.getEmail() == null ? "" : user.getEmail());
         conversation.setUserRole(user.getRole() == null ? "" : user.getRole());
         conversation.setStatus("OPEN");
-        return conversations.save(conversation);
+        try {
+            return conversations.saveAndFlush(conversation);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // Carrera: otra sesión creó la conversación primero; el cliente
+            // reintenta y la encuentra existente.
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Ya existe una conversación de soporte para este usuario");
+        }
     }
 
     /** Conversación completa para la app. Marca como leídos los mensajes de soporte. */

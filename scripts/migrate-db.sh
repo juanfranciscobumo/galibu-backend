@@ -20,6 +20,7 @@ MYSQL_IMAGE=docker.io/library/mysql:8.4
 DUMP=/tmp/galibu_dump.sql
 
 # ---------- 1. Credenciales remotas desde .env ----------
+install -m 600 /dev/null /tmp/galibu_remote.env
 python3 - > /tmp/galibu_remote.env <<'PY'
 import os, re, shlex
 path = os.path.expanduser('~/galibu-backend/.env')
@@ -74,20 +75,22 @@ sudo podman network exists galibu >/dev/null 2>&1 || sudo podman network create 
 if ! sudo podman container exists galibu-db >/dev/null 2>&1; then
   echo "Creando contenedor MySQL local..."
   sudo podman volume create galibu_db_data >/dev/null 2>&1 || true
+  MYSQL_ENV_FILE="$(mktemp)"
+  chmod 600 "$MYSQL_ENV_FILE"
+  printf 'MYSQL_DATABASE=%s\nMYSQL_USER=%s\nMYSQL_PASSWORD=%s\nMYSQL_ROOT_PASSWORD=%s\n' \
+    "$LOCAL_DB" "$LOCAL_USER" "$LOCAL_PASS" "$LOCAL_ROOT_PASS" > "$MYSQL_ENV_FILE"
   sudo podman run -d --name galibu-db --restart=unless-stopped --network galibu \
-    -e MYSQL_DATABASE="$LOCAL_DB" \
-    -e MYSQL_USER="$LOCAL_USER" \
-    -e MYSQL_PASSWORD="$LOCAL_PASS" \
-    -e MYSQL_ROOT_PASSWORD="$LOCAL_ROOT_PASS" \
+    --env-file "$MYSQL_ENV_FILE" \
     -v galibu_db_data:/var/lib/mysql \
     "$MYSQL_IMAGE"
+  rm -f "$MYSQL_ENV_FILE"
 else
   sudo podman start galibu-db >/dev/null 2>&1 || true
 fi
 
 echo "Esperando a MySQL local..."
 for _ in $(seq 1 60); do
-  if sudo podman exec galibu-db mysqladmin ping -uroot -p"$LOCAL_ROOT_PASS" >/dev/null 2>&1; then
+    if sudo MYSQL_PWD="$LOCAL_ROOT_PASS" podman exec -e MYSQL_PWD galibu-db mysqladmin ping -uroot >/dev/null 2>&1; then
     echo "MySQL local listo"
     break
   fi
@@ -97,18 +100,18 @@ done
 # ---------- 3. Volcado de la BD remota ----------
 echo "Volcando BD remota..."
 dump_db() {
-  sudo podman run --rm -e MYSQL_PWD="$RPASS" "$MYSQL_IMAGE" \
+  sudo MYSQL_PWD="$RPASS" podman run --rm -e MYSQL_PWD "$MYSQL_IMAGE" \
     mysqldump -h "$RHOST" -P "$RPORT" -u "$RUSER" "$@" "$RDB"
 }
 
 set +e
-dump_db --single-transaction --quick --routines --triggers --no-tablespaces \
-  --set-gtid-purged=OFF > "$DUMP" 2> /tmp/galibu_dump.err
+(umask 077; dump_db --single-transaction --quick --routines --triggers --no-tablespaces \
+  --set-gtid-purged=OFF > "$DUMP" 2> /tmp/galibu_dump.err)
 RC=$?
 if [ "$RC" -ne 0 ] || ! grep -q "CREATE TABLE" "$DUMP"; then
   echo "El volcado completo falló (rc=$RC); reintentando con opciones mínimas..."
-  dump_db --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF \
-    > "$DUMP" 2> /tmp/galibu_dump.err
+  (umask 077; dump_db --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF \
+    > "$DUMP" 2> /tmp/galibu_dump.err)
   RC=$?
 fi
 set -e
@@ -122,12 +125,12 @@ echo "Volcado: $(stat -c %s "$DUMP") bytes"
 
 # ---------- 4. Restaurar en el MySQL local ----------
 echo "Restaurando en MySQL local..."
-sudo podman exec -i galibu-db mysql -uroot -p"$LOCAL_ROOT_PASS" -e \
+sudo MYSQL_PWD="$LOCAL_ROOT_PASS" podman exec -i -e MYSQL_PWD galibu-db mysql -uroot -e \
   "DROP DATABASE IF EXISTS \`$LOCAL_DB\`; CREATE DATABASE \`$LOCAL_DB\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-sudo podman exec -i galibu-db mysql -uroot -p"$LOCAL_ROOT_PASS" "$LOCAL_DB" < "$DUMP"
+sudo MYSQL_PWD="$LOCAL_ROOT_PASS" podman exec -i -e MYSQL_PWD galibu-db mysql -uroot "$LOCAL_DB" < "$DUMP"
 
 echo "Filas restauradas:"
-sudo podman exec galibu-db mysql -uroot -p"$LOCAL_ROOT_PASS" -N -e \
+sudo MYSQL_PWD="$LOCAL_ROOT_PASS" podman exec -e MYSQL_PWD galibu-db mysql -uroot -N -e \
   "SELECT CONCAT('users=', COUNT(*)) FROM \`$LOCAL_DB\`.users;
    SELECT CONCAT('jobs=', COUNT(*)) FROM \`$LOCAL_DB\`.jobs;
    SELECT CONCAT('chat_messages=', COUNT(*)) FROM \`$LOCAL_DB\`.chat_messages;"
@@ -138,7 +141,7 @@ python3 - "$LOCAL_PASS" <<'PY'
 import re
 import sys
 p = '/home/opc/galibu-backend/.env'
-url = ('jdbc:mysql://galibu-db:3306/galibu?useSSL=false&allowPublicKeyRetrieval=true'
+url = ('jdbc:mysql://galibu-db:3306/galibu?sslMode=PREFERRED&allowPublicKeyRetrieval=true'
        '&serverTimezone=America/Bogota&useUnicode=true&characterEncoding=UTF-8')
 values = {'DB_URL': url, 'DB_USER': 'galibu', 'DB_PASSWORD': sys.argv[1]}
 seen = set()

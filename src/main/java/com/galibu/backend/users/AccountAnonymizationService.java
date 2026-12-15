@@ -74,6 +74,8 @@ public class AccountAnonymizationService {
         // Historial compartido: se conserva el job, pero sin PII del usuario.
         jobs.anonymizeAsClient(uid, DELETED_NAME);
         jobs.anonymizeAsProfessional(uid, DELETED_NAME);
+        jobs.clearPhotosAsClient(uid);
+        jobs.clearPhotosAsProfessional(uid);
         ratings.anonymizeCommentsForUser(uid);
         chatMessages.anonymizeSenderName(uid, DELETED_NAME);
 

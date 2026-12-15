@@ -82,7 +82,12 @@ public class AuthService {
         user.setVerified(true);
         user.setVerificationStatus("VERIFIED");
         user.setBalance(WalletService.INITIAL_BALANCE);
-        users.save(user);
+        try {
+            users.saveAndFlush(user);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // Carrera: otro registro con el mismo correo confirmó primero.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El correo ya está registrado");
+        }
         log.info("register success role={} userId={}", role, user.getId());
         return tokensFor(user);
     }

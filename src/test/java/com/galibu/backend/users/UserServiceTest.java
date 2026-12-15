@@ -92,7 +92,9 @@ class UserServiceTest {
         both.setWorkCategory("Electricidad");
         User incomplete = user("p3");
         incomplete.setRole("BOTH");
-        when(users.findActiveByRoleInOrderByNameAsc(List.of("PROFESSIONAL", "BOTH")))
+        when(users.findActiveByRoleInOrderByNameAsc(
+            org.mockito.ArgumentMatchers.eq(List.of("PROFESSIONAL", "BOTH")),
+            org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)))
             .thenReturn(List.of(pro, both, incomplete));
 
         List<PublicUserDto> result = service.professionals("p2");

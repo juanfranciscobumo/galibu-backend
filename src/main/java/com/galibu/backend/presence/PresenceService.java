@@ -9,6 +9,10 @@ import org.springframework.stereotype.Service;
  * (dispositivo/app) tiene un heartbeat reciente mientras la app está en
  * primer plano. Si no hay sesión activa o no llega heartbeat, queda
  * "Desconectado". TTL protege contra apps matadas sin llamar disconnect.
+ *
+ * OJO (instancia única): el estado vive en este proceso. Con varias
+ * instancias detrás de un balanceador, un heartbeat a la instancia A no se
+ * ve desde la B; al escalar hay que mover esto a un store compartido (Redis).
  */
 @Service
 public class PresenceService {

@@ -26,8 +26,11 @@ public class WalletController {
      * cualquier abono entra únicamente por un pago confirmado en Bold.
      */
     @GetMapping("/transactions")
-    public List<WalletTransactionDto> transactions(Authentication auth) {
+    public List<WalletTransactionDto> transactions(
+        Authentication auth,
+        @org.springframework.web.bind.annotation.RequestParam(defaultValue = "100") int limit
+    ) {
         log.debug("wallet transactions userId={}", auth.getName());
-        return service.history(auth.getName());
+        return service.history(auth.getName(), limit);
     }
 }

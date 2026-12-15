@@ -67,7 +67,16 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public List<PublicUserDto> professionals(String uid) {
-        return users.findActiveByRoleInOrderByNameAsc(List.of("PROFESSIONAL", "BOTH")).stream()
+        return professionals(uid, 200, 0);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicUserDto> professionals(String uid, int limit, int offset) {
+        int safeLimit = Math.max(1, Math.min(limit, 500));
+        int safeOffset = Math.max(0, offset);
+        var pageable = org.springframework.data.domain.PageRequest.of(
+            safeOffset / safeLimit, safeLimit);
+        return users.findActiveByRoleInOrderByNameAsc(List.of("PROFESSIONAL", "BOTH"), pageable).stream()
             // El directorio no debe incluir al usuario que consulta (su perfil ya
             // está en su propia sesión) ni cuentas BOTH que nunca completaron el
             // perfil profesional (sin categoría).

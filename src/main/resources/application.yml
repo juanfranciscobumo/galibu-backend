@@ -22,7 +22,7 @@ spring:
     # El monitor usa su propio usuario en memoria; la API se autentica con JWT.
     exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
   datasource:
-    url: ${DB_URL:jdbc:mysql://localhost:3306/galibu?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&useUnicode=true&characterEncoding=UTF-8}
+    url: ${DB_URL:jdbc:mysql://localhost:3306/galibu?sslMode=PREFERRED&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&useUnicode=true&characterEncoding=UTF-8}
     username: ${DB_USER:galibu}
     password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -31,7 +31,7 @@ spring:
       # Cada imagen puede ser de hasta 10 MB; una carga `/upload-multiple`
       # puede contener varias partes. El backend sigue validando por archivo.
       max-file-size: 10MB
-      max-request-size: 50MB
+      max-request-size: 100MB
   jpa:
     open-in-view: false
     hibernate:

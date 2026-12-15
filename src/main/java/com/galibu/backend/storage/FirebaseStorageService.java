@@ -83,6 +83,29 @@ public class FirebaseStorageService {
     }
 
     /**
+     * Borra un objeto puntual (limpieza de lotes multi-upload que fallaron a
+     * mitad). Best-effort: nunca lanza.
+     */
+    public void deleteByPath(String objectPath) {
+        if (FirebaseApp.getApps().isEmpty() || objectPath == null || objectPath.isBlank()) {
+            return;
+        }
+        String bucketName = bucketName();
+        if (bucketName == null || bucketName.isBlank()) {
+            return;
+        }
+        try {
+            Storage storage = StorageClient.getInstance(FirebaseApp.getInstance())
+                .bucket(bucketName)
+                .getStorage();
+            boolean deleted = storage.get(bucketName, objectPath).delete();
+            log.info("[STORAGE] cleanup path={} deleted={}", objectPath, deleted);
+        } catch (Exception ex) {
+            log.warn("[STORAGE] cleanup falló path={}: {}", objectPath, ex.getMessage());
+        }
+    }
+
+    /**
      * Borra las imágenes personales del usuario (foto de perfil y portafolio).
      * Es best-effort: si Firebase no está disponible, el borrado de la cuenta
      * no debe fallar por Storage; se registra la incidencia para reintento.

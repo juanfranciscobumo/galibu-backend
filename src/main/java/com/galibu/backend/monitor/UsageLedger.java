@@ -15,6 +15,9 @@ import org.springframework.stereotype.Component;
  * Acumula el tráfico del día y lo persiste en bloques. Así el dashboard puede
  * mostrar uso de hoy/ayer incluso después de reiniciar el backend sin escribir
  * en MySQL en cada petición.
+ *
+ * OJO (instancia única): los deltas pendientes viven en este proceso; con
+ * varias instancias harían falta contadores atómicos compartidos.
  */
 @Component
 public class UsageLedger {

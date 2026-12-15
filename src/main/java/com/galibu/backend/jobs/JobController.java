@@ -120,7 +120,7 @@ public class JobController {
 
     @PostMapping("/{id}/start")
     public JobDto startService(Authentication auth, @PathVariable String id,
-            @RequestBody StartServiceRequest request) {
+            @Valid @RequestBody StartServiceRequest request) {
         log.info("jobs startService userId={} jobId={}", auth.getName(), id);
         return service.startService(auth.getName(), id, request.verificationCode());
     }

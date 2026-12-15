@@ -19,7 +19,7 @@ DATE=$(date +%Y%m%d-%H%M%S)
 OUT="$BACKUP_DIR/galibu-$DATE.sql.gz"
 
 echo "Respaldando $LOCAL_DB en $OUT..."
-sudo podman exec galibu-db mysqldump -uroot -p"$LOCAL_ROOT_PASS" \
+sudo MYSQL_PWD="$LOCAL_ROOT_PASS" podman exec -e MYSQL_PWD galibu-db mysqldump -uroot \
   --single-transaction --quick --routines --triggers --no-tablespaces \
   --set-gtid-purged=OFF "$LOCAL_DB" 2>/dev/null | gzip -9 > "$OUT"
 

@@ -66,9 +66,13 @@ public class UserController {
     }
 
     @GetMapping("/professionals")
-    public List<PublicUserDto> professionals(Authentication auth) {
+    public List<PublicUserDto> professionals(
+        Authentication auth,
+        @org.springframework.web.bind.annotation.RequestParam(defaultValue = "200") int limit,
+        @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int offset
+    ) {
         log.debug("users professionals userId={}", auth.getName());
-        return service.professionals(auth.getName());
+        return service.professionals(auth.getName(), limit, offset);
     }
 
     @GetMapping("/{id}")

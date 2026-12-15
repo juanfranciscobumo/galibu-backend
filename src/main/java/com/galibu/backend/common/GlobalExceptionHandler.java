@@ -54,6 +54,22 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.BAD_REQUEST, "Datos no válidos.", request);
     }
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleMaxUploadSize(
+        org.springframework.web.multipart.MaxUploadSizeExceededException ex, HttpServletRequest request
+    ) {
+        return body(HttpStatus.PAYLOAD_TOO_LARGE,
+            "La imagen supera el tamaño máximo permitido.", request);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, Object>> handleGeneric(
+        Exception ex, HttpServletRequest request
+    ) {
+        return body(HttpStatus.INTERNAL_SERVER_ERROR,
+            "No se pudo procesar la solicitud.", request);
+    }
+
     private ResponseEntity<Map<String, Object>> body(
         HttpStatus status, String message, HttpServletRequest request
     ) {
