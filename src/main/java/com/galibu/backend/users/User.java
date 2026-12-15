@@ -108,6 +108,10 @@ public class User {
     @Column(name = "token_version", nullable = false)
     private int tokenVersion = 0;
 
+    /** jti del refresh token vigente (rotación con detección de reúso). */
+    @Column(name = "current_refresh_jti", length = 64)
+    private String currentRefreshJti;
+
     /** ACTIVE, DEACTIVATED o ANONYMIZED. */
     @Column(name = "account_status", nullable = false, length = 20)
     private String accountStatus = STATUS_ACTIVE;

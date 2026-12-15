@@ -55,8 +55,13 @@ public class JwtService {
     }
 
     public String generateRefreshToken(String userId, int tokenVersion) {
+        return generateRefreshToken(userId, tokenVersion, java.util.UUID.randomUUID().toString());
+    }
+
+    public String generateRefreshToken(String userId, int tokenVersion, String jti) {
         Instant now = Instant.now();
         return Jwts.builder()
+            .id(jti)
             .subject(userId)
             .claim("typ", "refresh")
             .claim("ver", tokenVersion)

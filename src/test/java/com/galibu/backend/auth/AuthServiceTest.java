@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -19,6 +21,7 @@ import com.galibu.backend.security.JwtService;
 import com.galibu.backend.users.User;
 import com.galibu.backend.users.UserRepository;
 import com.galibu.backend.wallet.WalletService;
+import io.jsonwebtoken.Claims;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,7 +87,7 @@ class AuthServiceTest {
         AuthResponse response = service.register(registerRequest(null));
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(users).save(saved.capture());
+        verify(users, atLeastOnce()).save(saved.capture());
         assertEquals("CLIENT", saved.getValue().getRole());
         assertEquals(WalletService.INITIAL_BALANCE, saved.getValue().getBalance());
         assertEquals("CLIENT", response.getUser().getRole());
@@ -99,7 +102,7 @@ class AuthServiceTest {
         service.register(registerRequest("professional"));
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(users).save(saved.capture());
+        verify(users, atLeastOnce()).save(saved.capture());
         // El registro LOCAL permite elegir PROFESSIONAL.
         // Los 3 servicios gratis vienen por defecto (subscriptionPlan=FREE, status=NONE).
         assertEquals("PROFESSIONAL", saved.getValue().getRole());
@@ -133,7 +136,7 @@ class AuthServiceTest {
         AuthResponse response = spyService.loginWithGoogle(req);
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(users).save(saved.capture());
+        verify(users, atLeastOnce()).save(saved.capture());
         assertEquals("CLIENT", saved.getValue().getRole());
         assertEquals(WalletService.INITIAL_BALANCE, saved.getValue().getBalance());
         assertEquals("GOOGLE", saved.getValue().getAuthProvider());
@@ -156,7 +159,7 @@ class AuthServiceTest {
         spyService.loginWithGoogle(req);
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(users).save(saved.capture());
+        verify(users, atLeastOnce()).save(saved.capture());
         // La cuenta nueva de Google SIEMPRE nace CLIENT
         assertEquals("CLIENT", saved.getValue().getRole());
     }
@@ -281,5 +284,67 @@ class AuthServiceTest {
 
         assertFalse(service.logout("missing", 0));
         verify(users, never()).save(any(User.class));
+    }
+
+    private User refreshUser(String storedJti) {
+        User user = new User();
+        user.setId("u1");
+        user.setEmail("ana@test.com");
+        user.setRole("CLIENT");
+        user.setTokenVersion(2);
+        user.setCurrentRefreshJti(storedJti);
+        return user;
+    }
+
+    private Claims refreshClaims(String jti) {
+        Claims claims = mock(Claims.class);
+        when(claims.getSubject()).thenReturn("u1");
+        when(claims.get("ver", Integer.class)).thenReturn(2);
+        when(claims.getId()).thenReturn(jti);
+        return claims;
+    }
+
+    @Test
+    void refreshWithCurrentJtiRotatesToNewJti() {
+        User user = refreshUser("jti-1");
+        Claims claims = refreshClaims("jti-1");
+        when(jwtService.parseValidRefreshToken("rt")).thenReturn(claims);
+        when(users.findById("u1")).thenReturn(Optional.of(user));
+        when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.refresh("rt");
+
+        assertEquals(2, user.getTokenVersion());
+        assertTrue(user.getCurrentRefreshJti() != null && !"jti-1".equals(user.getCurrentRefreshJti()));
+    }
+
+    @Test
+    void refreshWithReusedOldJtiRevokesWholeSession() {
+        User user = refreshUser("jti-2");
+        Claims claims = refreshClaims("jti-1");
+        when(jwtService.parseValidRefreshToken("rt")).thenReturn(claims);
+        when(users.findById("u1")).thenReturn(Optional.of(user));
+        when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.refresh("rt"));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
+        assertEquals(3, user.getTokenVersion());
+        assertEquals(null, user.getCurrentRefreshJti());
+    }
+
+    @Test
+    void refreshLegacyTokenWithoutJtiRotates() {
+        User user = refreshUser(null);
+        Claims claims = refreshClaims(null);
+        when(jwtService.parseValidRefreshToken("rt")).thenReturn(claims);
+        when(users.findById("u1")).thenReturn(Optional.of(user));
+        when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.refresh("rt");
+
+        assertEquals(2, user.getTokenVersion());
+        assertTrue(user.getCurrentRefreshJti() != null);
     }
 }

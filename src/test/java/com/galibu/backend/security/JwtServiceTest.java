@@ -92,4 +92,26 @@ class JwtServiceTest {
         assertEquals("refresh", claims.get("typ", String.class));
         assertTrue(jwtService.getAccessExpiresInSeconds() > 0);
     }
+
+    @Test
+    void refreshTokenCarriesExplicitJti() {
+        String token = jwtService.generateRefreshToken("user-1", 3, "jti-123");
+
+        Claims claims = jwtService.parseValidRefreshToken(token);
+
+        assertEquals("jti-123", claims.getId());
+        assertEquals(3, claims.get("ver", Integer.class));
+    }
+
+    @Test
+    void defaultRefreshTokensHaveDistinctNonNullJtis() {
+        String first = jwtService.generateRefreshToken("user-1", 0);
+        String second = jwtService.generateRefreshToken("user-1", 0);
+
+        String firstJti = jwtService.parseValidRefreshToken(first).getId();
+        String secondJti = jwtService.parseValidRefreshToken(second).getId();
+
+        assertTrue(firstJti != null && !firstJti.isBlank());
+        assertTrue(!firstJti.equals(secondJti));
+    }
 }

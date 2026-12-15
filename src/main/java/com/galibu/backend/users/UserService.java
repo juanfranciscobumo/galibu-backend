@@ -2,6 +2,7 @@ package com.galibu.backend.users;
 
 import com.galibu.backend.devices.DeviceService;
 
+import com.galibu.backend.common.PhotoUrlValidator;
 import com.galibu.backend.common.TextUtils;
 import com.galibu.backend.auth.PasswordResetTokenRepository;
 import com.galibu.backend.auth.dto.UserDto;
@@ -79,6 +80,8 @@ public class UserService {
     @Transactional
     public UserDto updateProfile(String uid, UpdateProfileRequest req) {
         User user = findActiveOr404(uid);
+        PhotoUrlValidator.validateSingle(req.getProfilePhotoUrl(), "La foto de perfil");
+        PhotoUrlValidator.validatePipeSeparated(req.getWorkPhotos(), "Las fotos de trabajos");
         if (req.getName() != null && !req.getName().isBlank()) {
             user.setName(TextUtils.capitalizeFirst(req.getName().trim()));
         }
@@ -146,6 +149,7 @@ public class UserService {
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setTokenVersion(user.getTokenVersion() + 1);
+        user.setCurrentRefreshJti(null);
         users.save(user);
         devices.removeUserTokens(uid);
     }
@@ -170,6 +174,7 @@ public class UserService {
         user.setPurgeAt(now + deletionGraceDays * DAY_MS);
         // Revocar access/refresh tokens vigentes.
         user.setTokenVersion(user.getTokenVersion() + 1);
+        user.setCurrentRefreshJti(null);
         users.save(user);
         devices.removeUserTokens(uid);
         passwordResetTokens.invalidateActiveForUser(uid);

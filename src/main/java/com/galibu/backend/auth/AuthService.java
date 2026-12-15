@@ -182,6 +182,7 @@ public class AuthService {
             return false;
         }
         user.setTokenVersion(user.getTokenVersion() + 1);
+        user.setCurrentRefreshJti(null);
         users.save(user);
         return true;
     }
@@ -250,6 +251,17 @@ public class AuthService {
         if (tokenVersion == null || tokenVersion != user.getTokenVersion()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token inválido o revocado");
         }
+        // Rotación con detección de reúso: si el jti presentado no es el vigente
+        // almacenado, es un refresh ya rotado (posible robo) -> revocar todo.
+        String presentedJti = claims.getId();
+        String storedJti = user.getCurrentRefreshJti();
+        if (storedJti != null && !storedJti.equals(presentedJti)) {
+            user.setTokenVersion(user.getTokenVersion() + 1);
+            user.setCurrentRefreshJti(null);
+            users.save(user);
+            log.warn("Reuso de refresh token detectado user={}: sesion revocada", user.getId());
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token inválido o revocado");
+        }
         return tokensFor(user);
     }
 
@@ -288,9 +300,12 @@ public class AuthService {
 
     private AuthResponse tokensFor(User user) {
         int tokenVersion = user.getTokenVersion();
+        String refreshJti = java.util.UUID.randomUUID().toString();
+        user.setCurrentRefreshJti(refreshJti);
+        users.save(user);
         return new AuthResponse(
             jwtService.generateAccessToken(user.getId(), user.getEmail(), user.getRole(), tokenVersion),
-            jwtService.generateRefreshToken(user.getId(), tokenVersion),
+            jwtService.generateRefreshToken(user.getId(), tokenVersion, refreshJti),
             "Bearer",
             jwtService.getAccessExpiresInSeconds(),
             UserDto.from(user)
