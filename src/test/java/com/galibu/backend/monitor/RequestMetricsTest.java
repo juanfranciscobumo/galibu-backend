@@ -130,4 +130,33 @@ class RequestMetricsTest {
         Map<String, Object> afterReset = (Map<String, Object>) metrics.snapshot().get("external");
         assertEquals(0L, afterReset.get("total"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void filteredSummaryFiltersByEndpointAndRange() {
+        RequestMetrics metrics = new RequestMetrics();
+        metrics.record("GET", "/api/jobs", 200, 10, "10.0.0.1");
+        metrics.record("GET", "/api/jobs", 500, 30, "10.0.0.1");
+        metrics.record("POST", "/api/jobs/job_abcdef123456/accept", 200, 50, "10.0.0.2");
+
+        long now = System.currentTimeMillis();
+
+        Map<String, Object> all = metrics.filteredSummary(now - 60_000, now + 60_000, null);
+        Map<String, Object> totals = (Map<String, Object>) all.get("totals");
+        assertEquals(3L, totals.get("requests"));
+        assertEquals(1L, totals.get("errors"));
+
+        Map<String, Object> one = metrics.filteredSummary(now - 60_000, now + 60_000, "GET /api/jobs");
+        Map<String, Object> oneTotals = (Map<String, Object>) one.get("totals");
+        assertEquals(2L, oneTotals.get("requests"));
+        assertEquals(1L, oneTotals.get("errors"));
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) one.get("endpoints");
+        assertEquals(1, rows.size());
+        assertEquals(2L, rows.get(0).get("count"));
+        List<Map<String, Object>> filteredErrors = (List<Map<String, Object>>) one.get("errors");
+        assertEquals(1, filteredErrors.size());
+
+        Map<String, Object> past = metrics.filteredSummary(now - 3_600_000, now - 3_000_000, null);
+        assertEquals(0L, ((Map<String, Object>) past.get("totals")).get("requests"));
+    }
 }

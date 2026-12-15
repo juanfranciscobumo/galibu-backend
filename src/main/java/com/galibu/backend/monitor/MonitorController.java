@@ -108,6 +108,17 @@ public class MonitorController {
         return out;
     }
 
+    /** Resumen de APIs filtrado por rango de fechas y endpoint (pestaña APIs). */
+    @GetMapping("/apis-summary")
+    public Map<String, Object> apisSummary(
+        @RequestParam(required = false) Long from,
+        @RequestParam(required = false) Long to,
+        @RequestParam(required = false) String endpoint
+    ) {
+        return metrics.filteredSummary(
+            from == null ? 0 : from, to == null ? 0 : to, endpoint);
+    }
+
     /** Lista/resumen de transacciones. Acepta búsqueda por request id o texto. */
     @GetMapping("/traces")
     public Map<String, Object> traces(

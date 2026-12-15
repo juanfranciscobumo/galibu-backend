@@ -487,6 +487,24 @@
   </nav>
 
   <div id="panel-overview" class="tab-panel active">
+  <section class="card" data-section="api">
+    <header>
+      <h2>Tráfico por fecha y endpoint</h2>
+      <span class="muted tiny" id="apisFilterNote">Sin filtro: totales desde el arranque y gráfica de los últimos minutos disponibles.</span>
+    </header>
+    <div class="searchbar">
+      <label class="muted tiny" for="apisFrom">Desde</label>
+      <input id="apisFrom" type="datetime-local">
+      <label class="muted tiny" for="apisTo">Hasta</label>
+      <input id="apisTo" type="datetime-local">
+      <select id="apisEndpoint"><option value="">Todos los endpoints</option></select>
+      <button class="btn primary" type="button" id="apisFilterBtn">Filtrar</button>
+      <button class="btn" type="button" id="apisClearBtn">Limpiar</button>
+      <span class="muted tiny" id="apisFilterMeta"></span>
+    </div>
+    <p class="muted tiny" style="margin-top:8px">El filtro aplica a KPIs, gráfica, endpoints, errores recientes y últimas peticiones de esta pantalla. Datos en memoria: ventana disponible ≈ últimas 2 horas según el arranque del backend.</p>
+  </section>
+
   <section class="kpis">
     <div class="kpi" data-section="api"><span class="kpi-label">Peticiones</span><strong id="kpiRequests">—</strong><span class="kpi-sub">desde el arranque</span></div>
     <div class="kpi" data-section="api"><span class="kpi-label">Peticiones / seg</span><strong id="kpiRps">—</strong><span class="kpi-sub">promedio 5 s</span></div>
@@ -500,7 +518,7 @@
   <section class="grid cols-2" data-section="api">
     <article class="card">
       <header>
-        <h2>Tráfico · últimos 60 segundos</h2>
+        <h2>Tráfico</h2>
         <div class="legend"><span class="lg">peticiones</span><span class="lg red">errores</span></div>
       </header>
       <canvas id="chartTraffic" class="chart"></canvas>
@@ -508,7 +526,7 @@
     </article>
     <article class="card">
       <header>
-        <h2>Latencia · últimos 60 segundos</h2>
+        <h2>Latencia</h2>
         <div class="legend"><span class="lg cyan">promedio</span><span class="lg amber">máxima</span></div>
       </header>
       <canvas id="chartLatency" class="chart"></canvas>
@@ -517,13 +535,6 @@
   </section>
 
   <section class="grid cols-2">
-    <article class="card" data-section="api">
-      <header>
-        <h2>Tráfico · últimas 2 horas</h2>
-        <span class="muted tiny" id="minuteSummary"></span>
-      </header>
-      <canvas id="chartMinutes" class="chart" style="height:150px"></canvas>
-    </article>
     <article class="card" data-section="server">
       <header>
         <h2>Servidor / JVM</h2>
@@ -887,6 +898,8 @@
     endpointFilter: 'ALL',
     heapHistory: [],
     tab: 'apis-overview',
+    apisSummary: null,
+    apisFilterEndpoint: '',
     traces: [],
     traceQuery: '',
     selectedTrace: null,
@@ -1288,17 +1301,18 @@
   }
 
   function renderCharts(data) {
-    drawBars($('chartTraffic'), data.metrics.series.perSecond.slice(-60));
-    drawLatency($('chartLatency'), data.metrics.series.perSecond.slice(-60));
-    drawBars($('chartMinutes'), data.metrics.series.perMinute);
+    var points = data.metrics.series.perMinute || [];
+    drawBars($('chartTraffic'), points);
+    drawLatency($('chartLatency'), points);
 
-    var minuteTotal = data.metrics.series.perMinute.reduce(function (acc, s) { return acc + s.count; }, 0);
-    $('minuteSummary').textContent = fmtNum(minuteTotal) + ' peticiones en 2 h';
-
-    var chips = data.metrics.statusCodes.map(function (code) {
-      return '<span class="chip s-' + Math.floor(code.code / 100) + '">' + code.code + ' <b>' + fmtNum(code.count) + '</b></span>';
-    });
-    $('statusChips').innerHTML = chips.length ? chips.join('') : '<span class="empty">Aún no hay peticiones.</span>';
+    if (state.apisSummary) {
+      $('statusChips').innerHTML = '<span class="chip">filtrado por fecha/endpoint</span>';
+    } else {
+      var chips = data.metrics.statusCodes.map(function (code) {
+        return '<span class="chip s-' + Math.floor(code.code / 100) + '">' + code.code + ' <b>' + fmtNum(code.count) + '</b></span>';
+      });
+      $('statusChips').innerHTML = chips.length ? chips.join('') : '<span class="empty">Aún no hay peticiones.</span>';
+    }
 
     $('latSummary').innerHTML =
       '<span class="chip">prom <b>' + fmtMs(data.metrics.totals.avgMs) + '</b></span>' +
@@ -1306,8 +1320,25 @@
       '<span class="chip">máx <b>' + fmtMs(data.metrics.totals.maxMs) + '</b></span>';
   }
 
+  var lastApisEndpointOptionsKey = '';
+
+  function populateApisEndpointOptions(list) {
+    var sel = $('apisEndpoint');
+    if (!sel || state.apisSummary) return;
+    var key = list.map(function (e) { return e.method + ' ' + e.path; }).join('|');
+    if (key === lastApisEndpointOptionsKey) return;
+    lastApisEndpointOptionsKey = key;
+    var current = state.apisFilterEndpoint || sel.value || '';
+    sel.innerHTML = '<option value="">Todos los endpoints</option>' + list.map(function (e) {
+      var v = e.method + ' ' + e.path;
+      var selected = v === current ? ' selected' : '';
+      return '<option value="' + esc(v) + '"' + selected + '>' + esc(v) + '</option>';
+    }).join('');
+  }
+
   function renderEndpoints(data) {
     var list = data.metrics.endpoints || [];
+    populateApisEndpointOptions(list);
     var total = list.reduce(function (acc, e) { return acc + e.count; }, 0) || 1;
     var registered = list.filter(function (e) { return e.registered !== false; });
     var unused = registered.filter(function (e) { return !e.count; }).length;
@@ -2689,11 +2720,13 @@
     state.data = data;
     $('hostLabel').textContent = location.host;
     $('lastUpdate').textContent = fmtClock(data.serverTime);
-    renderKpis(data);
-    renderCharts(data);
-    renderEndpoints(data);
-    renderRecent(data);
-    renderErrors(data);
+    var overview = state.apisSummary || data.metrics;
+    var merged = Object.assign({}, data, { metrics: overview });
+    renderKpis(merged);
+    renderCharts(merged);
+    renderEndpoints(merged);
+    renderRecent(merged);
+    renderErrors(merged);
     renderExternal(data);
     renderJvm(data.jvm || {});
     renderDb(data.db || {});
@@ -2774,6 +2807,49 @@
       b.classList.toggle('active', b === button);
     });
     if (state.data) renderEndpoints(state.data);
+  });
+
+  function updateApisFilterMeta(summary) {
+    var meta = (summary && summary.meta) || {};
+    var fmt = function (ms) { return ms ? new Date(ms).toLocaleString() : '—'; };
+    $('apisFilterMeta').textContent = 'Mostrando datos filtrados: ' + fmt(meta.from) + ' → ' + fmt(meta.to) +
+      (meta.endpoint ? ' · ' + meta.endpoint : ' · todos los endpoints');
+    $('apisFilterNote').textContent = 'Datos disponibles desde ' + fmt(meta.availableFrom) + ' (ventana en memoria del backend).';
+  }
+
+  function clearApisFilter() {
+    state.apisSummary = null;
+    state.apisFilterEndpoint = '';
+    $('apisFrom').value = '';
+    $('apisTo').value = '';
+    $('apisEndpoint').value = '';
+    $('apisFilterMeta').textContent = '';
+    $('apisFilterNote').textContent = 'Sin filtro: totales desde el arranque y gráfica de los últimos minutos disponibles.';
+    if (state.data) render(state.data);
+  }
+
+  $('apisFilterBtn').addEventListener('click', function () {
+    var fromVal = $('apisFrom').value;
+    var toVal = $('apisTo').value;
+    var endpoint = $('apisEndpoint').value;
+    if (!fromVal && !toVal && !endpoint) {
+      clearApisFilter();
+      return;
+    }
+    state.apisFilterEndpoint = endpoint;
+    var qs = [];
+    if (fromVal) qs.push('from=' + new Date(fromVal).getTime());
+    if (toVal) qs.push('to=' + new Date(toVal).getTime());
+    if (endpoint) qs.push('endpoint=' + encodeURIComponent(endpoint));
+    getJSON('/api/monitor/apis-summary?' + qs.join('&')).then(function (summary) {
+      state.apisSummary = summary;
+      updateApisFilterMeta(summary);
+      if (state.data) render(state.data);
+    }).catch(function () { /* la píldora de conexión ya refleja el estado */ });
+  });
+
+  $('apisClearBtn').addEventListener('click', function () {
+    clearApisFilter();
   });
 
   $('tabs').addEventListener('click', function (event) {

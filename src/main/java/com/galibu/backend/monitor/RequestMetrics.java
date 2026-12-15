@@ -279,6 +279,181 @@ public class RequestMetrics {
         return out;
     }
 
+    /**
+     * Resumen filtrado por rango de fechas y endpoint opcional, con la misma
+     * forma que {@link #snapshot()} (totals/series/endpoints/errors/recent).
+     * La ventana disponible es la de los buckets por minuto (últimas 2 h en
+     * memoria); el rango se acota a ella y {@code meta.availableFrom} lo dice.
+     * El p95 reportado es el global del endpoint (las buckets no guardan
+     * muestras individuales por minuto).
+     */
+    public Map<String, Object> filteredSummary(long fromMs, long toMs, String endpointKey) {
+        long now = System.currentTimeMillis();
+        long to = (toMs <= 0 || toMs > now) ? now : toMs;
+        long availableFromMinute = now / 60_000 - MINUTES_WINDOW + 1;
+        long fromMinute = fromMs <= 0 ? availableFromMinute
+            : Math.max(fromMs / 60_000, availableFromMinute);
+        long toMinute = to / 60_000;
+
+        String wantedMethod = null;
+        String wantedPath = null;
+        boolean filterByEndpoint = endpointKey != null && !endpointKey.isBlank();
+        if (filterByEndpoint) {
+            String key = endpointKey.trim();
+            int sp = key.indexOf(' ');
+            if (sp > 0) {
+                wantedMethod = key.substring(0, sp);
+                wantedPath = key.substring(sp + 1).trim();
+            } else {
+                wantedPath = key;
+            }
+        }
+
+        long totalCount = 0;
+        long totalErrors = 0;
+        long totalSum = 0;
+        long totalMax = 0;
+        List<Map<String, Object>> series = new ArrayList<>();
+        for (long idx = fromMinute; idx <= toMinute; idx++) {
+            long c = 0;
+            long e = 0;
+            long sum = 0;
+            long mx = 0;
+            if (!filterByEndpoint) {
+                synchronized (bucketLock) {
+                    Bucket bucket = minutes[(int) (idx % MINUTES_WINDOW)];
+                    if (bucket.index == idx) {
+                        c = bucket.count;
+                        e = bucket.errors;
+                        sum = bucket.sumMs;
+                        mx = bucket.maxMs;
+                    }
+                }
+            } else {
+                for (Endpoint ep : endpoints.values()) {
+                    if (!endpointMatches(ep, wantedMethod, wantedPath)) {
+                        continue;
+                    }
+                    synchronized (ep.minutesLock) {
+                        Bucket bucket = ep.minutes[(int) (idx % MINUTES_WINDOW)];
+                        if (bucket.index == idx) {
+                            c += bucket.count;
+                            e += bucket.errors;
+                            sum += bucket.sumMs;
+                            mx = Math.max(mx, bucket.maxMs);
+                        }
+                    }
+                }
+            }
+            totalCount += c;
+            totalErrors += e;
+            totalSum += sum;
+            totalMax = Math.max(totalMax, mx);
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("t", idx * 60_000L);
+            point.put("count", c);
+            point.put("errors", e);
+            point.put("avgMs", c == 0 ? 0.0 : round(sum * 1.0 / c));
+            point.put("maxMs", mx);
+            series.add(point);
+        }
+
+        double rangeSeconds = Math.max(60L, (toMinute - fromMinute + 1) * 60L);
+        Map<String, Object> totals = new LinkedHashMap<>();
+        totals.put("requests", totalCount);
+        totals.put("errors", totalErrors);
+        totals.put("errorRate", totalCount == 0 ? 0.0 : round(totalErrors * 100.0 / totalCount));
+        totals.put("avgMs", totalCount == 0 ? 0.0 : round(totalSum * 1.0 / totalCount));
+        totals.put("maxMs", totalMax);
+        totals.put("p95Ms", globalSamples.percentile(95));
+        totals.put("rps", round(totalCount / rangeSeconds));
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Endpoint ep : endpoints.values()) {
+            if (!endpointMatches(ep, wantedMethod, wantedPath)) {
+                continue;
+            }
+            long c = 0;
+            long e = 0;
+            long sum = 0;
+            long mx = 0;
+            synchronized (ep.minutesLock) {
+                for (long idx = fromMinute; idx <= toMinute; idx++) {
+                    Bucket bucket = ep.minutes[(int) (idx % MINUTES_WINDOW)];
+                    if (bucket.index == idx) {
+                        c += bucket.count;
+                        e += bucket.errors;
+                        sum += bucket.sumMs;
+                        mx = Math.max(mx, bucket.maxMs);
+                    }
+                }
+            }
+            Map<String, Object> row = ep.snapshot();
+            row.put("count", c);
+            row.put("errors", e);
+            row.put("avgMs", c == 0 ? 0.0 : round(sum * 1.0 / c));
+            row.put("maxMs", mx);
+            row.put("rps", round(c / rangeSeconds));
+            row.put("registered", true);
+            rows.add(row);
+        }
+        rows.sort(Comparator
+            .comparingLong((Map<String, Object> m) -> (long) m.get("count"))
+            .reversed()
+            .thenComparing(m -> (String) m.get("path")));
+
+        long fromEff = fromMinute * 60_000L;
+        List<Map<String, Object>> errorList = new ArrayList<>();
+        synchronized (errors) {
+            for (ErrorEntry entry : errors) {
+                if (entry.at() >= fromEff && entry.at() <= to
+                    && entryMatches(entry.method(), entry.path(), wantedMethod, wantedPath)) {
+                    errorList.add(entry.toMap());
+                }
+            }
+        }
+        List<Map<String, Object>> recents = new ArrayList<>();
+        synchronized (recent) {
+            for (RecentRequest request : recent) {
+                if (request.at() >= fromEff && request.at() <= to
+                    && entryMatches(request.method(), request.path(), wantedMethod, wantedPath)) {
+                    recents.add(request.toMap());
+                }
+            }
+        }
+
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("filtered", true);
+        meta.put("from", fromEff);
+        meta.put("to", to);
+        meta.put("availableFrom", availableFromMinute * 60_000L);
+        meta.put("endpoint", filterByEndpoint ? endpointKey : null);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("totals", totals);
+        out.put("series", Map.of("perMinute", series));
+        out.put("endpoints", rows);
+        out.put("statusCodes", List.of());
+        out.put("errors", errorList);
+        out.put("recent", recents);
+        out.put("meta", meta);
+        return out;
+    }
+
+    private static boolean endpointMatches(Endpoint ep, String wantedMethod, String wantedPath) {
+        if (wantedMethod != null && !wantedMethod.equalsIgnoreCase(ep.method)) {
+            return false;
+        }
+        return wantedPath == null || wantedPath.equals(ep.path);
+    }
+
+    private static boolean entryMatches(String method, String path, String wantedMethod, String wantedPath) {
+        if (wantedMethod != null && !wantedMethod.equalsIgnoreCase(method)) {
+            return false;
+        }
+        return wantedPath == null || wantedPath.equals(path);
+    }
+
     private Map<String, Object> externalSnapshot() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("total", externalTotal.get());
@@ -487,6 +662,8 @@ public class RequestMetrics {
         private final AtomicLong sumMs = new AtomicLong();
         private final AtomicLong maxMs = new AtomicLong();
         private final SlidingSamples samples = new SlidingSamples(SAMPLES_MAX);
+        private final Bucket[] minutes = createBuckets(MINUTES_WINDOW);
+        private final Object minutesLock = new Object();
         private final ArrayDeque<Long> recentTimes = new ArrayDeque<>();
         private volatile int lastStatus;
         private volatile long lastMs;
@@ -505,6 +682,14 @@ public class RequestMetrics {
             }
             bumpMax(maxMs, ms);
             samples.add(ms);
+            synchronized (minutesLock) {
+                long minute = now / 60_000;
+                Bucket bucket = minutes[(int) (minute % MINUTES_WINDOW)];
+                if (bucket.index != minute) {
+                    bucket.reset(minute);
+                }
+                bucket.add(ms, error, status >= 500);
+            }
             synchronized (recentTimes) {
                 recentTimes.addLast(now);
                 while (!recentTimes.isEmpty() && now - recentTimes.peekFirst() > 5000L) {
