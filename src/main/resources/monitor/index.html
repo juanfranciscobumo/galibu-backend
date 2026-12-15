@@ -435,29 +435,26 @@
 
 <main>
   <nav class="tabs" id="tabs">
-    <button type="button" class="tab-btn active" data-tab="overview">Resumen</button>
-    <button type="button" class="tab-btn" data-tab="traces">Trazas</button>
-    <button type="button" class="tab-btn" data-tab="front">Logs front</button>
-    <button type="button" class="tab-btn" data-tab="stats">Estadísticas</button>
-    <button type="button" class="tab-btn" data-tab="profile">Perfil 360</button>
-    <button type="button" class="tab-btn" data-tab="alerts" id="alertsTabBtn">Alertas</button>
-    <button type="button" class="tab-btn" data-tab="config">Configuración</button>
-    <button type="button" class="tab-btn" data-tab="tests">Tests</button>
+    <button type="button" class="tab-btn active" data-tab="apis">APIs</button>
+    <button type="button" class="tab-btn" data-tab="front">Front</button>
+    <button type="button" class="tab-btn" data-tab="database">Base de datos</button>
+    <button type="button" class="tab-btn" data-tab="server">Servidor <span class="support-badge" id="alertsTabBadge" style="display:none">0</span></button>
+    <button type="button" class="tab-btn" data-tab="gestion">Gestión</button>
     <button type="button" class="tab-btn" data-tab="support" id="supportTabBtn">Soporte <span class="support-badge" id="supportTabBadge" style="display:none">0</span></button>
   </nav>
 
   <div id="panel-overview" class="tab-panel active">
   <section class="kpis">
-    <div class="kpi"><span class="kpi-label">Peticiones</span><strong id="kpiRequests">—</strong><span class="kpi-sub">desde el arranque</span></div>
-    <div class="kpi"><span class="kpi-label">Peticiones / seg</span><strong id="kpiRps">—</strong><span class="kpi-sub">promedio 5 s</span></div>
-    <div class="kpi" id="kpiErrorsCard"><span class="kpi-label">Tasa de error</span><strong id="kpiErrors">—</strong><span class="kpi-sub" id="kpiErrorsSub">4xx + 5xx</span></div>
-    <div class="kpi"><span class="kpi-label">Latencia promedio</span><strong id="kpiAvg">—</strong><span class="kpi-sub">todas las APIs</span></div>
-    <div class="kpi"><span class="kpi-label">Latencia p95</span><strong id="kpiP95">—</strong><span class="kpi-sub">últimas 400 muestras</span></div>
-    <div class="kpi"><span class="kpi-label">Conexiones DB</span><strong id="kpiPool">—</strong><span class="kpi-sub" id="kpiPoolSub">pool activo / total</span></div>
-    <div class="kpi"><span class="kpi-label">Heap JVM</span><strong id="kpiHeap">—</strong><span class="kpi-sub" id="kpiHeapSub">usado / máximo</span></div>
+    <div class="kpi" data-section="api"><span class="kpi-label">Peticiones</span><strong id="kpiRequests">—</strong><span class="kpi-sub">desde el arranque</span></div>
+    <div class="kpi" data-section="api"><span class="kpi-label">Peticiones / seg</span><strong id="kpiRps">—</strong><span class="kpi-sub">promedio 5 s</span></div>
+    <div class="kpi" data-section="api" id="kpiErrorsCard"><span class="kpi-label">Tasa de error</span><strong id="kpiErrors">—</strong><span class="kpi-sub" id="kpiErrorsSub">4xx + 5xx</span></div>
+    <div class="kpi" data-section="api"><span class="kpi-label">Latencia promedio</span><strong id="kpiAvg">—</strong><span class="kpi-sub">todas las APIs</span></div>
+    <div class="kpi" data-section="api"><span class="kpi-label">Latencia p95</span><strong id="kpiP95">—</strong><span class="kpi-sub">últimas 400 muestras</span></div>
+    <div class="kpi" data-section="db"><span class="kpi-label">Conexiones DB</span><strong id="kpiPool">—</strong><span class="kpi-sub" id="kpiPoolSub">pool activo / total</span></div>
+    <div class="kpi" data-section="server"><span class="kpi-label">Heap JVM</span><strong id="kpiHeap">—</strong><span class="kpi-sub" id="kpiHeapSub">usado / máximo</span></div>
   </section>
 
-  <section class="grid cols-2">
+  <section class="grid cols-2" data-section="api">
     <article class="card">
       <header>
         <h2>Tráfico · últimos 60 segundos</h2>
@@ -477,14 +474,14 @@
   </section>
 
   <section class="grid cols-2">
-    <article class="card">
+    <article class="card" data-section="api">
       <header>
         <h2>Tráfico · últimas 2 horas</h2>
         <span class="muted tiny" id="minuteSummary"></span>
       </header>
       <canvas id="chartMinutes" class="chart" style="height:150px"></canvas>
     </article>
-    <article class="card">
+    <article class="card" data-section="server">
       <header>
         <h2>Servidor / JVM</h2>
         <span class="muted tiny" id="jvmUptime"></span>
@@ -500,7 +497,7 @@
   </section>
 
   <section class="grid cols-2 wide-left">
-    <article class="card">
+    <article class="card" data-section="api">
       <header>
         <h2>Endpoints</h2>
         <div class="log-filters" id="endpointFilters">
@@ -524,7 +521,7 @@
       </div>
     </article>
 
-    <article class="card">
+    <article class="card" data-section="db">
       <header>
         <h2>Base de datos</h2>
         <span class="pill small" id="dbPill">—</span>
@@ -533,7 +530,7 @@
     </article>
   </section>
 
-  <section class="grid">
+  <section class="grid" data-section="api">
     <article class="card">
       <header>
         <h2>Errores recientes</h2>
@@ -559,7 +556,7 @@
     </article>
   </section>
 
-  <section class="grid cols-2">
+  <section class="grid cols-2" data-section="api">
     <article class="card">
       <header>
         <h2>Últimas peticiones</h2>
@@ -584,7 +581,7 @@
     </article>
   </section>
 
-  <section class="grid">
+  <section class="grid" data-section="api">
     <article class="card">
       <header>
         <h2>Tráfico externo · escaneos</h2>
@@ -846,7 +843,7 @@
     errorFilter: 'ALL',
     endpointFilter: 'ALL',
     heapHistory: [],
-    tab: 'overview',
+    tab: 'apis',
     traces: [],
     traceQuery: '',
     selectedTrace: null,
@@ -1513,7 +1510,7 @@
     state.selectedTrace = null;
     state.traceDetail = null;
     $('traceSearch').value = requestId;
-    switchTab('traces');
+    switchTab('apis');
   }
 
   function renderTraceList(payload) {
@@ -2331,9 +2328,10 @@
       statKpi('Evaluadas', fmtNum(total), 'Umbrales activos')
     ].join('');
 
-    var tabBtn = $('alertsTabBtn');
-    if (tabBtn) {
-      tabBtn.textContent = 'Alertas' + (total > 0 ? ' (' + total + ')' : '');
+    var alertBadge = $('alertsTabBadge');
+    if (alertBadge) {
+      alertBadge.style.display = total > 0 ? '' : 'none';
+      alertBadge.textContent = total;
     }
 
     if (!active.length) {
@@ -2569,30 +2567,52 @@
     }).catch(function () {});
   }
 
+  // Pestañas temáticas: cada una activa varios paneles existentes y, para el
+  // resumen compartido, muestra solo las secciones de su tema
+  // (data-section="api|db|server" en panel-overview).
+  var TAB_PANELS = {
+    apis: ['overview', 'traces'],
+    front: ['front'],
+    database: ['overview', 'stats'],
+    server: ['overview', 'alerts'],
+    gestion: ['profile', 'config', 'tests'],
+    support: ['support']
+  };
+  var OVERVIEW_SECTIONS = { apis: 'api', database: 'db', server: 'server' };
+
   function switchTab(tab) {
     state.tab = tab;
+    var panels = TAB_PANELS[tab] || ['overview'];
     Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (button) {
       button.classList.toggle('active', button.getAttribute('data-tab') === tab);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.tab-panel'), function (panel) {
-      panel.classList.toggle('active', panel.id === 'panel-' + tab);
+      var suffix = panel.id.replace('panel-', '');
+      panel.classList.toggle('active', panels.indexOf(suffix) !== -1);
     });
-    if (tab === 'overview' && state.data) {
+    var section = OVERVIEW_SECTIONS[tab];
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#panel-overview [data-section]'),
+      function (el) {
+        el.style.display = el.getAttribute('data-section') === section ? '' : 'none';
+      }
+    );
+    if (state.data) {
       renderCharts(state.data);
       if (state.heapHistory.length) drawSpark($('chartHeap'), state.heapHistory);
     }
-    if (tab === 'traces') refreshTraces();
-    if (tab === 'front') refreshFrontLogs();
-    if (tab === 'stats') refreshStats();
-    if (tab === 'alerts') refreshAlerts();
-    if (tab === 'config') refreshConfig();
-    if (tab === 'tests') refreshTests();
-    if (tab === 'support') {
+    if (panels.indexOf('traces') !== -1) refreshTraces();
+    if (panels.indexOf('front') !== -1) refreshFrontLogs();
+    if (panels.indexOf('stats') !== -1) refreshStats();
+    if (panels.indexOf('alerts') !== -1) refreshAlerts();
+    if (panels.indexOf('config') !== -1) refreshConfig();
+    if (panels.indexOf('tests') !== -1) refreshTests();
+    if (panels.indexOf('support') !== -1) {
       refreshSupportList();
       if (state.supportActiveId) pollSupportChat();
       revealSupportReply();
     }
-    if (tab === 'profile' && state.profileUserId && !$('profileSearch').value) {
+    if (panels.indexOf('profile') !== -1 && state.profileUserId && !$('profileSearch').value) {
       $('profileSearch').value = state.profileUserId;
     }
   }
@@ -2634,12 +2654,12 @@
     refresh();
     state.ticks++;
     if (state.ticks % 2 === 0) refreshLogs();
-    if (state.tab === 'traces' && state.ticks % 3 === 0) refreshTraces();
+    if (state.tab === 'apis' && state.ticks % 3 === 0) refreshTraces();
     if (state.tab === 'front' && state.ticks % 2 === 0) refreshFrontLogs();
-    if (state.tab === 'stats' && state.ticks % 3 === 0) refreshStats();
-    if (state.tab === 'alerts' && state.ticks % 5 === 0) refreshAlerts();
-    if (state.tab === 'config' && state.ticks % 5 === 0) refreshConfig();
-    if (state.tab === 'tests' && state.ticks % 10 === 0) refreshTests();
+    if (state.tab === 'database' && state.ticks % 3 === 0) refreshStats();
+    if (state.tab === 'server' && state.ticks % 5 === 0) refreshAlerts();
+    if (state.tab === 'gestion' && state.ticks % 5 === 0) refreshConfig();
+    if (state.tab === 'gestion' && state.ticks % 10 === 0) refreshTests();
     if (state.ticks === 1) loadFooterVersion();
   }
 
@@ -2838,7 +2858,7 @@
   $('statsPanels').addEventListener('click', function (event) {
     var row = event.target.closest('[data-profile-user]');
     if (!row) return;
-    switchTab('profile');
+    switchTab('gestion');
     refreshProfile(row.getAttribute('data-profile-user'));
   });
 
@@ -2918,6 +2938,7 @@
     pollSupportChat();
   }, 4000);
 
+  switchTab('apis');
   tick();
   setInterval(tick, REFRESH_MS);
 })();
