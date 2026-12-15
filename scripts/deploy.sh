@@ -97,6 +97,28 @@ sudo podman run -d --name galibu-backend --restart=unless-stopped \
   --network galibu -p 8080:8080 --env-file .env galibu-backend:latest >/dev/null
 sudo podman ps
 
+# ---------- 5b. HTTPS (Caddy) ----------
+# Reverse proxy con certificado automático (Let's Encrypt: admite IP y, si
+# mañana hay dominio, basta cambiar HTTPS_HOST por el dominio). El 8080 sigue
+# publicado durante la transición; se cierra cuando la app ya use HTTPS.
+HTTPS_HOST="${HTTPS_HOST:-129.38.111.104}"
+mkdir -p "$HOME/caddy_data" "$HOME/caddy_config"
+cat > "$HOME/Caddyfile.deploy" <<EOF_CADDY
+${HTTPS_HOST} {
+	reverse_proxy galibu-backend:8080
+	encode gzip
+}
+EOF_CADDY
+sudo podman rm -f galibu-caddy >/dev/null 2>&1 || true
+sudo podman run -d --name galibu-caddy --restart=unless-stopped --network galibu \
+  -p 80:80 -p 443:443 \
+  -v "$HOME/Caddyfile.deploy:/etc/caddy/Caddyfile:ro" \
+  -v "$HOME/caddy_data:/data" \
+  -v "$HOME/caddy_config:/config" \
+  docker.io/library/caddy:2 >/dev/null
+echo "Caddy iniciado para ${HTTPS_HOST} (revisar certificado en: sudo podman logs galibu-caddy)"
+sudo podman logs --tail 15 galibu-caddy 2>&1 | tail -15 || true
+
 # ---------- 6. Health check ----------
 for _ in $(seq 1 40); do
   if curl -fsS http://localhost:8080/actuator/health >/dev/null 2>&1; then
