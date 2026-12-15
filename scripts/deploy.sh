@@ -112,11 +112,12 @@ sudo podman rm -f galibu-caddy >/dev/null 2>&1 || true
 sudo podman run -d --name galibu-caddy --restart=unless-stopped --network galibu \
   -p 80:80 -p 443:443 \
   -v /tmp/Caddyfile.deploy:/etc/caddy/Caddyfile:ro,z \
-  -v galibu_caddy_data:/data \
-  -v galibu_caddy_config:/config \
+  -v galibu_caddy_data:/data:U \
+  -v galibu_caddy_config:/config:U \
   docker.io/library/caddy:2 >/dev/null
 echo "Caddy iniciado para ${HTTPS_HOST} (revisar certificado en: sudo podman logs galibu-caddy)"
-sudo podman logs --tail 15 galibu-caddy 2>&1 | tail -15 || true
+sleep 25
+sudo podman logs --tail 40 galibu-caddy 2>&1 | tail -40 || true
 
 # ---------- 6. Health check ----------
 for _ in $(seq 1 40); do
