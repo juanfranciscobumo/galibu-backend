@@ -240,6 +240,12 @@
   }
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
+  .db-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .db-field input[type="text"], .db-field textarea {
+    background: #0A1322; border: 1px solid var(--border); border-radius: 9px;
+    color: #E6EEF9; padding: 8px 10px; font-size: 12px; width: 100%;
+  }
+  .db-field input:disabled { opacity: .55; }
   .menu { position: relative; }
   .submenu {
     display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 60;
@@ -466,6 +472,7 @@
       <div class="submenu">
         <button type="button" class="submenu-btn" data-tab="database-overview">Base de datos</button>
         <button type="button" class="submenu-btn" data-tab="database-stats">Estadísticas</button>
+        <button type="button" class="submenu-btn" data-tab="database-explorer">Explorador de datos</button>
       </div>
     </div>
     <div class="menu">
@@ -744,6 +751,38 @@
     </p>
   </div>
 
+  <div id="panel-dbexplorer" class="tab-panel">
+    <section class="grid">
+      <article class="card">
+        <header>
+          <h2>Explorador de base de datos</h2>
+          <span class="muted tiny">CRUD por fila (llave primaria). Hashes y tokens se muestran enmascarados y no son editables. Todo cambio queda en el log del backend.</span>
+        </header>
+        <div class="searchbar">
+          <select id="dbTableSelect"></select>
+          <input id="dbSearch" type="search" placeholder="Buscar en columnas de texto…">
+          <button class="btn primary" type="button" id="dbSearchBtn">Buscar</button>
+          <button class="btn" type="button" id="dbNewBtn">Nueva fila</button>
+          <span class="muted tiny" id="dbInfo"></span>
+        </div>
+        <div class="table-wrap" id="dbRowsWrap"><div class="empty">Selecciona una tabla.</div></div>
+        <div class="searchbar" style="margin-top:10px">
+          <button class="btn" type="button" id="dbPrevBtn">Anterior</button>
+          <button class="btn" type="button" id="dbNextBtn">Siguiente</button>
+        </div>
+      </article>
+      <article class="card" id="dbRowFormCard" style="display:none">
+        <header><h2 id="dbRowFormTitle">Nueva fila</h2></header>
+        <div id="dbRowFields"></div>
+        <div class="searchbar" style="margin-top:10px">
+          <button class="btn primary" type="button" id="dbRowSaveBtn">Guardar</button>
+          <button class="btn" type="button" id="dbRowCancelBtn">Cancelar</button>
+          <span class="muted tiny" id="dbRowError" style="color:#F87171"></span>
+        </div>
+      </article>
+    </section>
+  </div>
+
   <div id="panel-profile" class="tab-panel">
     <div class="searchbar">
       <input id="profileSearch" type="search" placeholder="userId, email o nombre…" autocomplete="off">
@@ -927,6 +966,11 @@
     supportConversations: [],
     supportActiveId: null,
     supportLastMessageId: ''
+  };
+
+  var dbState = {
+    table: '', page: 0, size: 20, q: '',
+    columns: [], rows: [], total: 0, editingPk: null
   };
 
   function $(id) { return document.getElementById(id); }
@@ -2641,6 +2685,192 @@
     }).catch(function () {});
   }
 
+  function refreshDbTables() {
+    return getJSON('/api/monitor/db/tables').then(function (list) {
+      var sel = $('dbTableSelect');
+      sel.innerHTML = list.map(function (t) {
+        return '<option value="' + esc(t.name) + '">' + esc(t.name) + ' (' + fmtNum(t.rowCount) + ')</option>';
+      }).join('');
+      if (!dbState.table && list.length) dbState.table = list[0].name;
+      sel.value = dbState.table;
+      loadDbRows();
+    }).catch(function () {
+      $('dbInfo').textContent = 'No se pudieron cargar las tablas.';
+    });
+  }
+
+  function loadDbRows() {
+    if (!dbState.table) return;
+    var qs = 'page=' + dbState.page + '&size=' + dbState.size +
+      (dbState.q ? '&q=' + encodeURIComponent(dbState.q) : '');
+    getJSON('/api/monitor/db/tables/' + encodeURIComponent(dbState.table) + '/rows?' + qs).then(function (result) {
+      dbState.columns = result.columns || [];
+      dbState.rows = result.rows || [];
+      dbState.total = result.total || 0;
+      renderDbRows();
+    }).catch(function () {
+      $('dbInfo').textContent = 'No se pudieron cargar las filas.';
+    });
+  }
+
+  function dbPkObject(row) {
+    var pk = {};
+    dbState.columns.forEach(function (c) { if (c.pk) pk[c.name] = row[c.name]; });
+    return pk;
+  }
+
+  function renderDbRows() {
+    var hasPk = dbState.columns.some(function (c) { return c.pk; });
+    $('dbInfo').textContent = dbState.table + ' · ' + fmtNum(dbState.total) + ' registros · página ' + (dbState.page + 1);
+    $('dbPrevBtn').disabled = dbState.page <= 0;
+    $('dbNextBtn').disabled = (dbState.page + 1) * dbState.size >= dbState.total;
+    if (!dbState.rows.length) {
+      $('dbRowsWrap').innerHTML = '<div class="empty">Sin filas' + (dbState.q ? ' para la búsqueda.' : ' en esta tabla.') + '</div>';
+      return;
+    }
+    var head = '<tr>' + dbState.columns.map(function (c) {
+      return '<th>' + esc(c.name) + (c.pk ? ' (PK)' : '') + '</th>';
+    }).join('') + '<th>Acciones</th></tr>';
+    var body = dbState.rows.map(function (row, idx) {
+      var tds = dbState.columns.map(function (c) {
+        var v = row[c.name];
+        if (c.sensitive) return '<td title="Protegido">***</td>';
+        if (v === null || v === undefined) return '<td class="muted">null</td>';
+        var s = String(v);
+        return '<td title="' + esc(s) + '">' + esc(s.length > 80 ? s.slice(0, 80) + '…' : s) + '</td>';
+      }).join('');
+      var actions = hasPk
+        ? '<td><button class="btn small" type="button" data-db-edit="' + idx + '">Editar</button> ' +
+          '<button class="btn small" type="button" data-db-delete="' + idx + '">Borrar</button></td>'
+        : '<td class="muted">sin PK</td>';
+      return '<tr>' + tds + actions + '</tr>';
+    }).join('');
+    $('dbRowsWrap').innerHTML = '<table class="table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+  }
+
+  function openDbRowForm(mode, idx) {
+    var row = mode === 'edit' ? dbState.rows[idx] : {};
+    dbState.editingPk = mode === 'edit' ? dbPkObject(row) : null;
+    $('dbRowFormTitle').textContent = mode === 'edit' ? 'Editar fila' : 'Nueva fila';
+    $('dbRowError').textContent = '';
+    $('dbRowFields').innerHTML = dbState.columns.map(function (c) {
+      var v = row[c.name];
+      var label = esc(c.name) + ' <span class="muted tiny">' + esc(c.type || '') +
+        (c.pk ? ' · PK' : '') + (c.autoIncrement ? ' · auto' : '') + '</span>';
+      var input;
+      if (c.sensitive) {
+        input = '<input type="text" disabled value="*** (protegida)">';
+      } else if (c.type === 'bit' || c.type === 'boolean' || c.type === 'tinyint') {
+        input = '<input type="checkbox" data-db-col="' + esc(c.name) + '"' + (v ? ' checked' : '') + '>';
+      } else if (/text|json|enum/.test(c.type || '')) {
+        input = '<textarea data-db-col="' + esc(c.name) + '" rows="3">' + esc(v == null ? '' : String(v)) + '</textarea>';
+      } else {
+        input = '<input type="text" data-db-col="' + esc(c.name) + '" value="' + esc(v == null ? '' : String(v)) + '"' +
+          (mode === 'edit' && c.pk ? ' disabled' : '') + (c.autoIncrement ? ' disabled placeholder="automático"' : '') + '>';
+      }
+      return '<div class="db-field"><span class="muted tiny">' + label + '</span>' + input + '</div>';
+    }).join('');
+    $('dbRowFormCard').style.display = '';
+  }
+
+  function collectDbValues() {
+    var values = {};
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#dbRowFields [data-db-col]'),
+      function (input) {
+        var name = input.getAttribute('data-db-col');
+        var col = null;
+        dbState.columns.forEach(function (c) { if (c.name === name) col = c; });
+        if (!col || col.sensitive) return;
+        if (input.type === 'checkbox') {
+          values[col.name] = input.checked;
+          return;
+        }
+        var v = input.value.trim();
+        if (v === '') {
+          values[col.name] = null;
+          return;
+        }
+        if (/int|decimal|double|float|numeric|year/.test(col.type || '')) {
+          var n = Number(v);
+          values[col.name] = isNaN(n) ? v : n;
+        } else {
+          values[col.name] = v;
+        }
+      }
+    );
+    return values;
+  }
+
+  $('dbTableSelect').addEventListener('change', function () {
+    dbState.table = this.value;
+    dbState.page = 0;
+    $('dbRowFormCard').style.display = 'none';
+    loadDbRows();
+  });
+
+  $('dbSearchBtn').addEventListener('click', function () {
+    dbState.q = $('dbSearch').value.trim();
+    dbState.page = 0;
+    loadDbRows();
+  });
+
+  $('dbNewBtn').addEventListener('click', function () {
+    if (!dbState.columns.length) return;
+    openDbRowForm('create', -1);
+  });
+
+  $('dbPrevBtn').addEventListener('click', function () {
+    if (dbState.page > 0) { dbState.page--; loadDbRows(); }
+  });
+
+  $('dbNextBtn').addEventListener('click', function () {
+    if ((dbState.page + 1) * dbState.size < dbState.total) { dbState.page++; loadDbRows(); }
+  });
+
+  $('dbRowCancelBtn').addEventListener('click', function () {
+    $('dbRowFormCard').style.display = 'none';
+  });
+
+  $('dbRowSaveBtn').addEventListener('click', function () {
+    var values = collectDbValues();
+    var url = '/api/monitor/db/tables/' + encodeURIComponent(dbState.table) + '/rows';
+    var opts = dbState.editingPk
+      ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pk: dbState.editingPk, values: values }) }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: values }) };
+    csrfFetch(url, opts).then(function (res) {
+      if (!res.ok) throw new Error('save');
+      $('dbRowFormCard').style.display = 'none';
+      refreshDbTables();
+    }).catch(function () {
+      $('dbRowError').textContent = 'No se pudo guardar la fila.';
+    });
+  });
+
+  $('dbRowsWrap').addEventListener('click', function (event) {
+    var editBtn = event.target.closest('[data-db-edit]');
+    var delBtn = event.target.closest('[data-db-delete]');
+    if (editBtn) {
+      openDbRowForm('edit', Number(editBtn.getAttribute('data-db-edit')));
+      return;
+    }
+    if (delBtn) {
+      var idx = Number(delBtn.getAttribute('data-db-delete'));
+      var pk = dbPkObject(dbState.rows[idx]);
+      if (!confirm('¿Borrar esta fila de ' + dbState.table + '?\n' + JSON.stringify(pk) + '\nEsta acción no se puede deshacer.')) return;
+      csrfFetch('/api/monitor/db/tables/' + encodeURIComponent(dbState.table) + '/rows', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pk: pk })
+      }).then(function (res) {
+        if (!res.ok) throw new Error('delete');
+        refreshDbTables();
+      }).catch(function () {
+        $('dbInfo').textContent = 'No se pudo borrar la fila.';
+      });
+    }
+  });
+
   // Pestañas temáticas: cada una activa varios paneles existentes y, para el
   // resumen compartido, muestra solo las secciones de su tema
   // (data-section="api|db|server" en panel-overview).
@@ -2650,6 +2880,7 @@
     front: ['front'],
     'database-overview': ['overview'],
     'database-stats': ['stats'],
+    'database-explorer': ['dbexplorer'],
     'server-overview': ['overview'],
     'server-alerts': ['alerts'],
     'gestion-profile': ['profile'],
@@ -2703,6 +2934,7 @@
     if (panels.indexOf('traces') !== -1) refreshTraces();
     if (panels.indexOf('front') !== -1) refreshFrontLogs();
     if (panels.indexOf('stats') !== -1) refreshStats();
+    if (panels.indexOf('dbexplorer') !== -1) refreshDbTables();
     if (panels.indexOf('alerts') !== -1) refreshAlerts();
     if (panels.indexOf('config') !== -1) refreshConfig();
     if (panels.indexOf('tests') !== -1) refreshTests();
@@ -2758,6 +2990,7 @@
     if (state.tab === 'apis-traces' && state.ticks % 3 === 0) refreshTraces();
     if (state.tab === 'front' && state.ticks % 2 === 0) refreshFrontLogs();
     if (state.tab === 'database-stats' && state.ticks % 3 === 0) refreshStats();
+    if (state.tab === 'database-explorer' && state.ticks % 5 === 0) loadDbRows();
     if (state.tab === 'server-alerts' && state.ticks % 5 === 0) refreshAlerts();
     if (state.tab === 'gestion-config' && state.ticks % 5 === 0) refreshConfig();
     if (state.tab === 'gestion-tests' && state.ticks % 10 === 0) refreshTests();
