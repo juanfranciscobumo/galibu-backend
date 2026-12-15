@@ -20,6 +20,7 @@ on:
       - "Dockerfile"
       - "docker-compose.yml"
       - ".github/workflows/deploy-oci.yml"
+      - "scripts/**"
       - "src/**"
       - "build.gradle"
       - "settings.gradle"
