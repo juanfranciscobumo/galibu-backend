@@ -240,6 +240,24 @@
   }
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
+  .menu { position: relative; }
+  .submenu {
+    display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 60;
+    min-width: 190px; padding: 6px; flex-direction: column; gap: 2px;
+    border: 1px solid var(--border); border-radius: 12px; background: #0D1828;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .45);
+  }
+  .menu.open .submenu { display: flex; }
+  .submenu-btn {
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    padding: 8px 12px; border-radius: 9px; cursor: pointer; text-align: left;
+    font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .submenu-btn:hover { color: #D7E3F5; background: rgba(47, 123, 255, .08); }
+  .submenu-btn.active {
+    color: #fff; border-color: rgba(47, 123, 255, .45);
+    background: linear-gradient(180deg, rgba(90, 160, 255, .28), rgba(47, 123, 255, .18));
+  }
 
   /* Soporte: conversaciones y chat */
   .support-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 12px; }
@@ -435,11 +453,36 @@
 
 <main>
   <nav class="tabs" id="tabs">
-    <button type="button" class="tab-btn active" data-tab="apis">APIs</button>
+    <div class="menu">
+      <button type="button" class="tab-btn active" data-menu="apis">APIs ▾</button>
+      <div class="submenu">
+        <button type="button" class="submenu-btn active" data-tab="apis-overview">Resumen APIs</button>
+        <button type="button" class="submenu-btn" data-tab="apis-traces">Trazas</button>
+      </div>
+    </div>
     <button type="button" class="tab-btn" data-tab="front">Front</button>
-    <button type="button" class="tab-btn" data-tab="database">Base de datos</button>
-    <button type="button" class="tab-btn" data-tab="server">Servidor <span class="support-badge" id="alertsTabBadge" style="display:none">0</span></button>
-    <button type="button" class="tab-btn" data-tab="gestion">Gestión</button>
+    <div class="menu">
+      <button type="button" class="tab-btn" data-menu="database">Base de datos ▾</button>
+      <div class="submenu">
+        <button type="button" class="submenu-btn" data-tab="database-overview">Base de datos</button>
+        <button type="button" class="submenu-btn" data-tab="database-stats">Estadísticas</button>
+      </div>
+    </div>
+    <div class="menu">
+      <button type="button" class="tab-btn" data-menu="server">Servidor <span class="support-badge" id="alertsTabBadge" style="display:none">0</span> ▾</button>
+      <div class="submenu">
+        <button type="button" class="submenu-btn" data-tab="server-overview">Servidor / JVM</button>
+        <button type="button" class="submenu-btn" data-tab="server-alerts">Alertas</button>
+      </div>
+    </div>
+    <div class="menu">
+      <button type="button" class="tab-btn" data-menu="gestion">Gestión ▾</button>
+      <div class="submenu">
+        <button type="button" class="submenu-btn" data-tab="gestion-profile">Perfil 360</button>
+        <button type="button" class="submenu-btn" data-tab="gestion-config">Configuración</button>
+        <button type="button" class="submenu-btn" data-tab="gestion-tests">Tests</button>
+      </div>
+    </div>
     <button type="button" class="tab-btn" data-tab="support" id="supportTabBtn">Soporte <span class="support-badge" id="supportTabBadge" style="display:none">0</span></button>
   </nav>
 
@@ -843,7 +886,7 @@
     errorFilter: 'ALL',
     endpointFilter: 'ALL',
     heapHistory: [],
-    tab: 'apis',
+    tab: 'apis-overview',
     traces: [],
     traceQuery: '',
     selectedTrace: null,
@@ -1510,7 +1553,7 @@
     state.selectedTrace = null;
     state.traceDetail = null;
     $('traceSearch').value = requestId;
-    switchTab('apis');
+    switchTab('apis-traces');
   }
 
   function renderTraceList(payload) {
@@ -2571,20 +2614,45 @@
   // resumen compartido, muestra solo las secciones de su tema
   // (data-section="api|db|server" en panel-overview).
   var TAB_PANELS = {
-    apis: ['overview', 'traces'],
+    'apis-overview': ['overview'],
+    'apis-traces': ['traces'],
     front: ['front'],
-    database: ['overview', 'stats'],
-    server: ['overview', 'alerts'],
-    gestion: ['profile', 'config', 'tests'],
+    'database-overview': ['overview'],
+    'database-stats': ['stats'],
+    'server-overview': ['overview'],
+    'server-alerts': ['alerts'],
+    'gestion-profile': ['profile'],
+    'gestion-config': ['config'],
+    'gestion-tests': ['tests'],
     support: ['support']
   };
-  var OVERVIEW_SECTIONS = { apis: 'api', database: 'db', server: 'server' };
+  var OVERVIEW_SECTIONS = {
+    'apis-overview': 'api',
+    'database-overview': 'db',
+    'server-overview': 'server'
+  };
 
   function switchTab(tab) {
     state.tab = tab;
     var panels = TAB_PANELS[tab] || ['overview'];
     Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (button) {
+      var menu = button.parentElement;
+      var active = false;
+      if (menu && menu.classList.contains('menu')) {
+        active = Array.prototype.some.call(
+          menu.querySelectorAll('.submenu-btn'),
+          function (b) { return b.getAttribute('data-tab') === tab; }
+        );
+      } else {
+        active = button.getAttribute('data-tab') === tab;
+      }
+      button.classList.toggle('active', active);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.submenu-btn'), function (button) {
       button.classList.toggle('active', button.getAttribute('data-tab') === tab);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.menu.open'), function (menu) {
+      menu.classList.remove('open');
     });
     Array.prototype.forEach.call(document.querySelectorAll('.tab-panel'), function (panel) {
       var suffix = panel.id.replace('panel-', '');
@@ -2654,12 +2722,12 @@
     refresh();
     state.ticks++;
     if (state.ticks % 2 === 0) refreshLogs();
-    if (state.tab === 'apis' && state.ticks % 3 === 0) refreshTraces();
+    if (state.tab === 'apis-traces' && state.ticks % 3 === 0) refreshTraces();
     if (state.tab === 'front' && state.ticks % 2 === 0) refreshFrontLogs();
-    if (state.tab === 'database' && state.ticks % 3 === 0) refreshStats();
-    if (state.tab === 'server' && state.ticks % 5 === 0) refreshAlerts();
-    if (state.tab === 'gestion' && state.ticks % 5 === 0) refreshConfig();
-    if (state.tab === 'gestion' && state.ticks % 10 === 0) refreshTests();
+    if (state.tab === 'database-stats' && state.ticks % 3 === 0) refreshStats();
+    if (state.tab === 'server-alerts' && state.ticks % 5 === 0) refreshAlerts();
+    if (state.tab === 'gestion-config' && state.ticks % 5 === 0) refreshConfig();
+    if (state.tab === 'gestion-tests' && state.ticks % 10 === 0) refreshTests();
     if (state.ticks === 1) loadFooterVersion();
   }
 
@@ -2706,6 +2774,17 @@
       b.classList.toggle('active', b === button);
     });
     if (state.data) renderEndpoints(state.data);
+  });
+
+  $('tabs').addEventListener('click', function (event) {
+    var menuBtn = event.target.closest('.menu > .tab-btn');
+    if (!menuBtn) return;
+    var menu = menuBtn.parentElement;
+    var wasOpen = menu.classList.contains('open');
+    Array.prototype.forEach.call(document.querySelectorAll('.menu.open'), function (m) {
+      m.classList.remove('open');
+    });
+    if (!wasOpen) menu.classList.add('open');
   });
 
   $('tabs').addEventListener('click', function (event) {
@@ -2858,7 +2937,7 @@
   $('statsPanels').addEventListener('click', function (event) {
     var row = event.target.closest('[data-profile-user]');
     if (!row) return;
-    switchTab('gestion');
+    switchTab('gestion-profile');
     refreshProfile(row.getAttribute('data-profile-user'));
   });
 
@@ -2938,7 +3017,7 @@
     pollSupportChat();
   }, 4000);
 
-  switchTab('apis');
+  switchTab('apis-overview');
   tick();
   setInterval(tick, REFRESH_MS);
 })();
