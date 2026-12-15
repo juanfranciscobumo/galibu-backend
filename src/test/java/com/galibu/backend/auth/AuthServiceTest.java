@@ -208,6 +208,27 @@ class AuthServiceTest {
     }
 
     @Test
+    void loginWithBlockedAccountIsRejectedAfterPasswordCheck() {
+        User user = new User();
+        user.setId("u1");
+        user.setEmail("ana@test.com");
+        user.setPasswordHash("hash");
+        user.setAuthProvider("LOCAL");
+        user.setAccountStatus(User.STATUS_BLOCKED);
+        when(users.findByEmail("ana@test.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password123", "hash")).thenReturn(true);
+
+        LoginRequest req = new LoginRequest();
+        req.setEmail("ana@test.com");
+        req.setPassword("password123");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.login(req));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        assertTrue(ex.getReason().contains("bloqueada"));
+    }
+
+    @Test
     void reactivateWithinGraceRestoresAccountAndRevokesOldTokens() {
         User user = new User();
         user.setId("u1");

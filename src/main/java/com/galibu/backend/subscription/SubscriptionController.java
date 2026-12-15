@@ -42,7 +42,7 @@ public class SubscriptionController {
         @Valid @RequestBody SubscriptionCheckoutRequest request
     ) {
         String plan = request.getPlan();
-        double amount = SubscriptionService.priceFor(plan);
+        double amount = subscriptions.priceForUserId(auth.getName(), plan);
         log.info("subscription checkout userId={} plan={} amount={}",
             auth.getName(), plan, amount);
         return boldPayments.createCheckout(auth.getName(), amount, "SUBSCRIPTION", plan);

@@ -82,6 +82,7 @@ public class UserService {
             // perfil profesional (sin categoría).
             .filter(u -> uid == null || !uid.equals(u.getId()))
             .filter(u -> u.getWorkCategory() != null && !u.getWorkCategory().isBlank())
+            .filter(u -> !u.isProfessionalBlocked())
             .map(PublicUserDto::from)
             .toList();
     }

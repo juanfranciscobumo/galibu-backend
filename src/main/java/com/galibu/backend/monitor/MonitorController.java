@@ -187,7 +187,9 @@ public class MonitorController {
             Map<String, Object> user = jdbc.queryForMap(
                 "select id, name, email, phone, role, auth_provider, is_verified, rating, completed_jobs, balance,"
                     + " subscription_plan, subscription_status, subscription_expires_at, department, municipality,"
-                    + " work_category, hourly_rate, created_at, updated_at from users where id = ?",
+                    + " work_category, hourly_rate, created_at, updated_at,"
+                    + " account_status, professional_blocked, blocked_at, blocked_reason,"
+                    + " custom_monthly_price, custom_yearly_price from users where id = ?",
                 userId);
             out.put("user", user);
         } catch (Exception ex) {

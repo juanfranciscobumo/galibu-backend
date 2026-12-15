@@ -36,7 +36,9 @@ public class AppConfigService {
         new DefaultEntry("feature.cohorts", "true", "BOOLEAN", "Muestra las cohortes de registro en Estadísticas."),
         new DefaultEntry("app.version", "1.0.0", "STRING", "Versión mostrada en el footer del monitor."),
         new DefaultEntry("app.slogan", "Servicios que conectan, soluciones que llegan.", "STRING", "Slogan mostrado en el monitor."),
-        new DefaultEntry("app.maintenanceMode", "false", "BOOLEAN", "Modo mantenimiento: muestra aviso en el monitor.")
+        new DefaultEntry("app.maintenanceMode", "false", "BOOLEAN", "Modo mantenimiento: muestra aviso en el monitor."),
+        new DefaultEntry("subscription.monthlyPrice", "29900", "NUMBER", "Precio global de Bues Pro mensual (COP) para usuarios sin precio especial."),
+        new DefaultEntry("subscription.yearlyPrice", "299000", "NUMBER", "Precio global de Bues Pro anual (COP) para usuarios sin precio especial.")
     );
 
     private final JdbcTemplate jdbc;

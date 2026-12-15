@@ -1,6 +1,7 @@
 package com.galibu.backend.subscription;
 
 import com.galibu.backend.jobs.JobRepository;
+import com.galibu.backend.monitor.AppConfigService;
 import com.galibu.backend.subscription.dto.SubscriptionDto;
 import com.galibu.backend.users.User;
 import com.galibu.backend.users.UserRepository;
@@ -44,15 +45,18 @@ public class SubscriptionService {
     private final UserRepository users;
     private final JobRepository jobs;
     private final SubscriptionRepository subscriptions;
+    private final AppConfigService appConfig;
 
     public SubscriptionService(
         UserRepository users,
         JobRepository jobs,
-        SubscriptionRepository subscriptions
+        SubscriptionRepository subscriptions,
+        AppConfigService appConfig
     ) {
         this.users = users;
         this.jobs = jobs;
         this.subscriptions = subscriptions;
+        this.appConfig = appConfig;
     }
 
     @Transactional
@@ -73,6 +77,7 @@ public class SubscriptionService {
     public void assertCanWork(String uid) {
         User user = findOr404(uid);
         refreshExpiry(user);
+        assertProfessionalNotBlocked(user);
         if (hasActiveAccess(user)) {
             return;
         }
@@ -93,6 +98,7 @@ public class SubscriptionService {
     public void assertCanStartCountedService(String uid) {
         User user = findOr404(uid);
         refreshExpiry(user);
+        assertProfessionalNotBlocked(user);
         if (hasActiveAccess(user)) {
             return;
         }
@@ -100,6 +106,13 @@ public class SubscriptionService {
             return;
         }
         throw paymentRequired();
+    }
+
+    private void assertProfessionalNotBlocked(User user) {
+        if (user.isProfessionalBlocked()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Tu capacidad profesional está suspendida. Contacta a soporte.");
+        }
     }
 
     private ResponseStatusException paymentRequired() {
@@ -127,7 +140,9 @@ public class SubscriptionService {
     @Transactional
     public SubscriptionDto activate(String uid, String plan, String boldOrderId, double amount) {
         String normalizedPlan = normalizePlan(plan);
-        double expectedAmount = priceFor(normalizedPlan);
+        User user = users.findByIdForUpdate(uid).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
+        double expectedAmount = priceForUser(user, normalizedPlan);
         if (Math.abs(amount - expectedAmount) > 0.0001) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "El importe pagado no coincide con el plan Bues Pro.");
@@ -137,8 +152,6 @@ public class SubscriptionService {
             // Idempotente: el polling y el webhook pueden confirmar el mismo pago.
             return me(uid);
         }
-        User user = users.findByIdForUpdate(uid).orElseThrow(() ->
-            new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
         refreshExpiry(user);
         long now = System.currentTimeMillis();
         long base = hasActiveAccess(user) && user.getSubscriptionExpiresAt() != null
@@ -186,6 +199,28 @@ public class SubscriptionService {
 
     public static double priceFor(String plan) {
         return PLAN_YEARLY.equals(normalizePlanStatic(plan)) ? YEARLY_PRICE : MONTHLY_PRICE;
+    }
+
+    /** Precio vigente para un usuario: override especial o precio global de configuración. */
+    public double priceForUserId(String uid, String plan) {
+        return priceForUser(findOr404(uid), normalizePlan(plan));
+    }
+
+    public double priceForUser(User user, String plan) {
+        String normalizedPlan = normalizePlan(plan);
+        Double custom = PLAN_YEARLY.equals(normalizedPlan)
+            ? user.getCustomYearlyPrice() : user.getCustomMonthlyPrice();
+        if (custom != null && custom > 0) {
+            return custom;
+        }
+        return globalPrice(normalizedPlan);
+    }
+
+    private double globalPrice(String normalizedPlan) {
+        boolean yearly = PLAN_YEARLY.equals(normalizedPlan);
+        return appConfig.getDouble(
+            yearly ? "subscription.yearlyPrice" : "subscription.monthlyPrice",
+            yearly ? YEARLY_PRICE : MONTHLY_PRICE);
     }
 
     private static String normalizePlanStatic(String plan) {
@@ -237,8 +272,8 @@ public class SubscriptionService {
             FREE_SERVICES,
             used,
             remaining,
-            MONTHLY_PRICE,
-            YEARLY_PRICE
+            priceForUser(user, PLAN_MONTHLY),
+            priceForUser(user, PLAN_YEARLY)
         );
     }
 

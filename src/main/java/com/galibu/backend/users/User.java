@@ -22,6 +22,7 @@ public class User {
     public static final String STATUS_ACTIVE = "ACTIVE";
     public static final String STATUS_DEACTIVATED = "DEACTIVATED";
     public static final String STATUS_ANONYMIZED = "ANONYMIZED";
+    public static final String STATUS_BLOCKED = "BLOCKED";
 
     @Id
     @Column(length = 64)
@@ -128,6 +129,24 @@ public class User {
     @Column(name = "anonymized_at")
     private Long anonymizedAt;
 
+    /** Bloqueo administrativo del profesional (monitor): no puede tomar servicios. */
+    @Column(name = "professional_blocked", nullable = false)
+    private boolean professionalBlocked = false;
+
+    /** Cuándo se bloqueó la cuenta (estado BLOCKED) y por qué. */
+    @Column(name = "blocked_at")
+    private Long blockedAt;
+
+    @Column(name = "blocked_reason", length = 255)
+    private String blockedReason;
+
+    /** Precio especial de suscripción para este usuario (null = usa el global). */
+    @Column(name = "custom_monthly_price")
+    private Double customMonthlyPrice;
+
+    @Column(name = "custom_yearly_price")
+    private Double customYearlyPrice;
+
     @Column(name = "created_at", nullable = false)
     private long createdAt;
 
@@ -158,5 +177,9 @@ public class User {
 
     public boolean isAnonymized() {
         return STATUS_ANONYMIZED.equals(accountStatus);
+    }
+
+    public boolean isBlocked() {
+        return STATUS_BLOCKED.equals(accountStatus);
     }
 }

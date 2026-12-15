@@ -790,6 +790,25 @@
       <button class="btn primary" type="button" id="profileSearchBtn">Buscar perfil</button>
       <span class="muted tiny" id="profileHint">Busca por userId, email o nombre. Verás cuenta, suscripción, solicitudes, ofertas, calificaciones, logs y trazas.</span>
     </div>
+    <article class="card" id="profileAdminCard" style="display:none">
+      <header>
+        <h2>Administración de la cuenta</h2>
+        <span class="muted tiny" id="profileAdminHint"></span>
+      </header>
+      <div class="searchbar">
+        <button class="btn" type="button" id="admBlockBtn">Bloquear cuenta</button>
+        <button class="btn" type="button" id="admBlockProBtn">Suspender profesional</button>
+      </div>
+      <div class="searchbar">
+        <label class="muted tiny" for="admPriceMonthly">Precio mensual especial (COP)</label>
+        <input id="admPriceMonthly" type="number" min="0" step="any" placeholder="Sin especial">
+        <label class="muted tiny" for="admPriceYearly">Precio anual especial (COP)</label>
+        <input id="admPriceYearly" type="number" min="0" step="any" placeholder="Sin especial">
+        <button class="btn primary" type="button" id="admPricingBtn">Guardar precios</button>
+        <span class="muted tiny" id="admMsg"></span>
+      </div>
+      <p class="stat-note">El precio especial reemplaza al global de Configuración (subscription.monthlyPrice / subscription.yearlyPrice) solo para este usuario. Déjalo vacío y guarda para quitar el especial. Bloquear la cuenta impide iniciar sesión (contraseña y Google) y revoca sus tokens; suspender al profesional le impide tomar servicios aunque tenga suscripción.</p>
+    </article>
     <div id="profileBody">
       <div class="empty">Escribe un userId, email o nombre y pulsa “Buscar perfil”.</div>
     </div>
@@ -2128,6 +2147,7 @@
 
   function loadProfile(userId) {
     state.profileUserId = userId;
+    $('profileAdminCard').style.display = 'none';
     state.profileLoading = true;
     $('profileSearch').value = userId;
     $('profileBody').innerHTML = '<div class="empty">Cargando perfil de ' + esc(userId) + '…</div>';
@@ -2160,7 +2180,75 @@
       '<p class="stat-note">Haz clic en una fila para abrir su perfil 360.</p>' +
       profileTable(['Nombre', 'Email', 'Rol', 'Plan', 'ID'], rows) +
       '</article>';
+    $('profileAdminCard').style.display = 'none';
   }
+
+  function updateProfileAdminCard(user) {
+    var card = $('profileAdminCard');
+    if (!user || !user.id) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = '';
+    var blocked = user.account_status === 'BLOCKED';
+    var proBlocked = user.professional_blocked == 1;
+    $('profileAdminHint').textContent =
+      'Estado: ' + (user.account_status || '—') +
+      ' · Profesional: ' + (proBlocked ? 'suspendido' : 'habilitado') +
+      ' · Mensual: ' + (user.custom_monthly_price != null ? '$' + fmtNum(user.custom_monthly_price) + ' (especial)' : 'global') +
+      ' · Anual: ' + (user.custom_yearly_price != null ? '$' + fmtNum(user.custom_yearly_price) + ' (especial)' : 'global');
+    $('admBlockBtn').textContent = blocked ? 'Desbloquear cuenta' : 'Bloquear cuenta';
+    $('admBlockProBtn').textContent = proBlocked ? 'Activar profesional' : 'Suspender profesional';
+    $('admPriceMonthly').value = user.custom_monthly_price == null ? '' : user.custom_monthly_price;
+    $('admPriceYearly').value = user.custom_yearly_price == null ? '' : user.custom_yearly_price;
+    $('admMsg').textContent = '';
+  }
+
+  function postAdminAction(path, body, successMsg) {
+    return csrfFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      if (!res.ok) throw new Error('admin');
+      $('admMsg').textContent = successMsg;
+      if (state.profileUserId) loadProfile(state.profileUserId);
+    }).catch(function () {
+      $('admMsg').textContent = 'No se pudo completar la acción.';
+    });
+  }
+
+  $('admBlockBtn').addEventListener('click', function () {
+    var user = (state.profileData && state.profileData.user) || {};
+    var blocked = user.account_status === 'BLOCKED';
+    var reason = '';
+    if (!blocked) {
+      if (!confirm('¿Bloquear la cuenta de ' + (user.email || user.id) + '? No podrá iniciar sesión y se revocarán sus tokens.')) return;
+      reason = prompt('Motivo del bloqueo (opcional):');
+      if (reason === null) return;
+    }
+    postAdminAction('/api/monitor/users/' + encodeURIComponent(user.id) + '/block',
+      { blocked: !blocked, reason: reason }, blocked ? 'Cuenta desbloqueada.' : 'Cuenta bloqueada.');
+  });
+
+  $('admBlockProBtn').addEventListener('click', function () {
+    var user = (state.profileData && state.profileData.user) || {};
+    var currently = user.professional_blocked == 1;
+    if (!currently && !confirm('¿Suspender la capacidad profesional de ' + (user.email || user.id) + '? No podrá tomar servicios aunque tenga suscripción.')) return;
+    postAdminAction('/api/monitor/users/' + encodeURIComponent(user.id) + '/block-professional',
+      { blocked: !currently }, currently ? 'Profesional activado.' : 'Profesional suspendido.');
+  });
+
+  $('admPricingBtn').addEventListener('click', function () {
+    var user = (state.profileData && state.profileData.user) || {};
+    var read = function (id) {
+      var v = $(id).value.trim();
+      return v === '' ? null : Number(v);
+    };
+    postAdminAction('/api/monitor/users/' + encodeURIComponent(user.id) + '/pricing',
+      { monthlyPrice: read('admPriceMonthly'), yearlyPrice: read('admPriceYearly') },
+      'Precios actualizados.');
+  });
 
   function renderProfile(payload) {
     state.profileData = payload;
@@ -2171,6 +2259,7 @@
       return;
     }
 
+    updateProfileAdminCard(user);
     var subs = listOf(payload.subscriptions);
     var jobsClient = listOf(payload.jobsAsClient);
     var jobsPro = listOf(payload.jobsAsProfessional);

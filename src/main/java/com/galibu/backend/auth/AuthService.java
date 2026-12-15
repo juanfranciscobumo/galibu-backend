@@ -128,6 +128,11 @@ public class AuthService {
             log.warn("loginWithGoogle rejected reason=account_deactivated");
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "ACCOUNT_DEACTIVATED");
         }
+        if (user != null && user.isBlocked()) {
+            log.warn("loginWithGoogle rejected reason=account_blocked");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Esta cuenta está bloqueada. Contacta a soporte.");
+        }
         if (user == null) {
             if (!allowCreate) {
                 // El login con Google no crea cuentas: si el correo no existe,
@@ -271,6 +276,10 @@ public class AuthService {
     }
 
     private void requireUsableStatus(User user) {
+        if (user.isBlocked()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Esta cuenta está bloqueada. Contacta a soporte.");
+        }
         if (user.isDeactivated()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "ACCOUNT_DEACTIVATED");
         }
