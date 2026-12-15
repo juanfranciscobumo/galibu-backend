@@ -16,6 +16,9 @@ application-local.yml
 *.pem
 *.key
 
+# Volcados de BD locales (nunca versionar: contienen usuarios y pagos)
+/galibu_dump.sql
+
 # Logs
 logs/
 *.log

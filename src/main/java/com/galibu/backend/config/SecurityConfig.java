@@ -136,6 +136,9 @@ public class SecurityConfig {
                     "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Autenticación requerida\"}");
             }))
             .authorizeHttpRequests(auth -> auth
+                // Ingesta pública de logs (POST) sí, lectura (GET) no: el monitor
+                // usa su propia ruta protegida /api/monitor/front-logs.
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/front-logs").hasRole("MONITOR")
                 .requestMatchers(
                     "/api/auth/register",
                     "/api/auth/login",
