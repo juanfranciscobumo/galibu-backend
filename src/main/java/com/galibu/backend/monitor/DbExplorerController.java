@@ -33,6 +33,9 @@ public class DbExplorerController {
     public record RowDelete(Map<String, Object> pk) {
     }
 
+    public record RowDeleteBatch(java.util.List<Map<String, Object>> pks) {
+    }
+
     private final DbExplorerService explorer;
 
     public DbExplorerController(DbExplorerService explorer) {
@@ -85,5 +88,13 @@ public class DbExplorerController {
     ) {
         explorer.deleteRow(table, body == null ? null : body.pk(), auth.getName());
         return Map.of("deleted", 1);
+    }
+
+    @DeleteMapping("/tables/{table}/rows/batch")
+    public Map<String, Object> deleteBatch(
+        Authentication auth, @PathVariable String table, @RequestBody RowDeleteBatch body
+    ) {
+        int deleted = explorer.deleteRows(table, body == null ? null : body.pks(), auth.getName());
+        return Map.of("deleted", deleted);
     }
 }

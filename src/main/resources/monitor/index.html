@@ -763,6 +763,7 @@
           <input id="dbSearch" type="search" placeholder="Buscar en columnas de texto…">
           <button class="btn primary" type="button" id="dbSearchBtn">Buscar</button>
           <button class="btn" type="button" id="dbNewBtn">Nueva fila</button>
+          <button class="btn" type="button" id="dbDeleteSelectedBtn" disabled>Borrar seleccionados (0)</button>
           <span class="muted tiny" id="dbInfo"></span>
         </div>
         <div class="table-wrap" id="dbRowsWrap"><div class="empty">Selecciona una tabla.</div></div>
@@ -970,7 +971,7 @@
 
   var dbState = {
     table: '', page: 0, size: 20, q: '',
-    columns: [], rows: [], total: 0, editingPk: null
+    columns: [], rows: [], total: 0, editingPk: null, selectedKeys: []
   };
 
   function $(id) { return document.getElementById(id); }
@@ -2726,12 +2727,16 @@
     $('dbNextBtn').disabled = (dbState.page + 1) * dbState.size >= dbState.total;
     if (!dbState.rows.length) {
       $('dbRowsWrap').innerHTML = '<div class="empty">Sin filas' + (dbState.q ? ' para la búsqueda.' : ' en esta tabla.') + '</div>';
+      updateDbSelectionUi();
       return;
     }
-    var head = '<tr>' + dbState.columns.map(function (c) {
+    var head = '<tr><th><input type="checkbox" id="dbSelectAll"></th>' + dbState.columns.map(function (c) {
       return '<th>' + esc(c.name) + (c.pk ? ' (PK)' : '') + '</th>';
     }).join('') + '<th>Acciones</th></tr>';
     var body = dbState.rows.map(function (row, idx) {
+      var key = dbRowKey(dbPkObject(row));
+      var checked = dbState.selectedKeys.indexOf(key) !== -1 ? ' checked' : '';
+      var checkCell = '<td><input type="checkbox" data-db-check="' + idx + '"' + checked + '></td>';
       var tds = dbState.columns.map(function (c) {
         var v = row[c.name];
         if (c.sensitive) return '<td title="Protegido">***</td>';
@@ -2743,9 +2748,30 @@
         ? '<td><button class="btn small" type="button" data-db-edit="' + idx + '">Editar</button> ' +
           '<button class="btn small" type="button" data-db-delete="' + idx + '">Borrar</button></td>'
         : '<td class="muted">sin PK</td>';
-      return '<tr>' + tds + actions + '</tr>';
+      return '<tr>' + checkCell + tds + actions + '</tr>';
     }).join('');
     $('dbRowsWrap').innerHTML = '<table class="table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+    updateDbSelectionUi();
+  }
+
+  function dbRowKey(pk) {
+    return JSON.stringify(pk);
+  }
+
+  function updateDbSelectionUi() {
+    var btn = $('dbDeleteSelectedBtn');
+    if (btn) {
+      btn.disabled = dbState.selectedKeys.length === 0;
+      btn.textContent = 'Borrar seleccionados (' + dbState.selectedKeys.length + ')';
+    }
+    var selAll = $('dbSelectAll');
+    if (selAll) {
+      var onPage = dbState.rows.filter(function (row) {
+        return dbState.selectedKeys.indexOf(dbRowKey(dbPkObject(row))) !== -1;
+      }).length;
+      selAll.checked = dbState.rows.length > 0 && onPage === dbState.rows.length;
+      selAll.indeterminate = onPage > 0 && onPage < dbState.rows.length;
+    }
   }
 
   function openDbRowForm(mode, idx) {
@@ -2805,6 +2831,7 @@
   $('dbTableSelect').addEventListener('change', function () {
     dbState.table = this.value;
     dbState.page = 0;
+    dbState.selectedKeys = [];
     $('dbRowFormCard').style.display = 'none';
     loadDbRows();
   });
@@ -2812,6 +2839,7 @@
   $('dbSearchBtn').addEventListener('click', function () {
     dbState.q = $('dbSearch').value.trim();
     dbState.page = 0;
+    dbState.selectedKeys = [];
     loadDbRows();
   });
 
@@ -2821,11 +2849,11 @@
   });
 
   $('dbPrevBtn').addEventListener('click', function () {
-    if (dbState.page > 0) { dbState.page--; loadDbRows(); }
+    if (dbState.page > 0) { dbState.page--; dbState.selectedKeys = []; loadDbRows(); }
   });
 
   $('dbNextBtn').addEventListener('click', function () {
-    if ((dbState.page + 1) * dbState.size < dbState.total) { dbState.page++; loadDbRows(); }
+    if ((dbState.page + 1) * dbState.size < dbState.total) { dbState.page++; dbState.selectedKeys = []; loadDbRows(); }
   });
 
   $('dbRowCancelBtn').addEventListener('click', function () {
@@ -2869,6 +2897,55 @@
         $('dbInfo').textContent = 'No se pudo borrar la fila.';
       });
     }
+  });
+
+  $('dbRowsWrap').addEventListener('change', function (event) {
+    if (event.target.id === 'dbSelectAll') {
+      var checkedAll = event.target.checked;
+      dbState.rows.forEach(function (row) {
+        var key = dbRowKey(dbPkObject(row));
+        var at = dbState.selectedKeys.indexOf(key);
+        if (checkedAll && at === -1) dbState.selectedKeys.push(key);
+        if (!checkedAll && at !== -1) dbState.selectedKeys.splice(at, 1);
+      });
+      updateDbSelectionUi();
+      Array.prototype.forEach.call(
+        document.querySelectorAll('#dbRowsWrap [data-db-check]'),
+        function (box) {
+          var row2 = dbState.rows[Number(box.getAttribute('data-db-check'))];
+          box.checked = dbState.selectedKeys.indexOf(dbRowKey(dbPkObject(row2))) !== -1;
+        }
+      );
+      return;
+    }
+    var box = event.target.closest('[data-db-check]');
+    if (!box) return;
+    var key2 = dbRowKey(dbPkObject(dbState.rows[Number(box.getAttribute('data-db-check'))]));
+    var at2 = dbState.selectedKeys.indexOf(key2);
+    if (box.checked && at2 === -1) dbState.selectedKeys.push(key2);
+    if (!box.checked && at2 !== -1) dbState.selectedKeys.splice(at2, 1);
+    updateDbSelectionUi();
+  });
+
+  $('dbDeleteSelectedBtn').addEventListener('click', function () {
+    var count = dbState.selectedKeys.length;
+    if (!count) return;
+    var pks = dbState.selectedKeys.map(function (k) { return JSON.parse(k); });
+    var preview = pks.slice(0, 3).map(function (p) { return JSON.stringify(p); }).join('\n');
+    if (!confirm('¿Borrar ' + count + ' filas de ' + dbState.table + '?\n' + preview +
+      (count > 3 ? '\n…' : '') + '\nEsta acción no se puede deshacer.')) return;
+    csrfFetch('/api/monitor/db/tables/' + encodeURIComponent(dbState.table) + '/rows/batch', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pks: pks })
+    }).then(function (res) {
+      if (!res.ok) throw new Error('batch delete');
+      dbState.selectedKeys = [];
+      if (dbState.rows.length <= count && dbState.page > 0) dbState.page--;
+      refreshDbTables();
+    }).catch(function () {
+      $('dbInfo').textContent = 'No se pudo borrar la selección.';
+    });
   });
 
   // Pestañas temáticas: cada una activa varios paneles existentes y, para el

@@ -194,6 +194,27 @@ public class DbExplorerService {
         log.info("DB_EXPLORER accion=DELETE usuario={} tabla={} pk={}", actor, meta.name(), pk);
     }
 
+    /** Borrado múltiple por lote (máx. 100): una fila = un DELETE por PK. */
+    public int deleteRows(String table, List<Map<String, Object>> pks, String actor) {
+        TableMeta meta = requireTableMutable(requireTable(table));
+        if (pks == null || pks.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona al menos una fila");
+        }
+        if (pks.size() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "El lote supera el máximo de 100 filas");
+        }
+        int deleted = 0;
+        for (Map<String, Object> pk : pks) {
+            List<Object> params = pkValues(meta, pk);
+            deleted += jdbc.update(
+                "DELETE FROM " + quote(meta.name()) + " WHERE " + pkWhere(meta), params.toArray());
+        }
+        log.info("DB_EXPLORER accion=DELETE_BATCH usuario={} tabla={} solicitadas={} borradas={}",
+            actor, meta.name(), pks.size(), deleted);
+        return deleted;
+    }
+
     // --- internos ---
 
     private record TableMeta(String name, List<ColumnInfo> columns, List<ColumnInfo> pkColumns) {

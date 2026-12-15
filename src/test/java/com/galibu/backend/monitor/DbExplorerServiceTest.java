@@ -77,6 +77,20 @@ class DbExplorerServiceTest {
     }
 
     @Test
+    void deleteRowsDeletesEachPkAndRejectsEmptyBatch() {
+        when(jdbc.update(anyString(), any(Object[].class))).thenReturn(1);
+
+        int deleted = service.deleteRows("users",
+            List.of(Map.of("id", "u1"), Map.of("id", "u2")), "monitor");
+
+        assertEquals(2, deleted);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.deleteRows("users", List.of(), "monitor"));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+    }
+
+    @Test
     void insertWithOnlySensitiveColumnsIsRejected() {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
             () -> service.insertRow("users", Map.of("password_hash", "x"), "monitor"));
