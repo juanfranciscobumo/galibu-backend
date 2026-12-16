@@ -7,7 +7,9 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface SupportConversationRepository extends JpaRepository<SupportConversation, String> {
 
-    Optional<SupportConversation> findByUserId(String userId);
+    Optional<SupportConversation> findByUserIdAndKind(String userId, String kind);
+
+    List<SupportConversation> findAllByUserId(String userId);
 
     void deleteByUserId(String userId);
 

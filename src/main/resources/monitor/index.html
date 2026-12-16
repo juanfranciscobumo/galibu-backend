@@ -282,6 +282,19 @@
     display: inline-flex; min-width: 18px; height: 18px; align-items: center; justify-content: center;
     border-radius: 999px; background: #EF4444; color: #fff; font-size: 10px; font-weight: 800; padding: 0 5px;
   }
+  .support-filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+  .support-filter {
+    border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; cursor: pointer;
+    background: #0A1322; color: var(--muted); font-size: 11px; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .support-filter:hover { border-color: #2B4068; color: #D7E3F5; }
+  .support-filter.active { background: rgba(47, 123, 255, .16); border-color: rgba(47, 123, 255, .65); color: #D7E3F5; }
+  .support-kind {
+    border-radius: 999px; padding: 1px 7px; font-size: 9px; font-weight: 800; letter-spacing: .2px;
+    background: #12233D; color: #7FB3FF; border: 1px solid #1D3353; white-space: nowrap;
+  }
+  .support-kind.suggestion { background: rgba(245, 158, 11, .14); color: #FBBF24; border-color: rgba(245, 158, 11, .45); }
   .support-chat { display: flex; flex-direction: column; height: 620px; min-height: 0; min-width: 0; }
   .support-messages {
     flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden;
@@ -915,9 +928,14 @@
     <section class="support-layout">
       <article class="card">
         <header>
-          <h2>Conversaciones</h2>
+          <h2>Buzón de entrada</h2>
           <span class="muted tiny" id="supportListSummary">—</span>
         </header>
+        <div class="support-filters" id="supportFilters">
+          <button type="button" class="support-filter active" data-support-filter="ALL">Todas <span class="support-badge" id="supportCountAll" style="display:none">0</span></button>
+          <button type="button" class="support-filter" data-support-filter="SUPPORT">Soporte <span class="support-badge" id="supportCountSupport" style="display:none">0</span></button>
+          <button type="button" class="support-filter" data-support-filter="SUGGESTION">Sugerencias <span class="support-badge" id="supportCountSuggestion" style="display:none">0</span></button>
+        </div>
         <div class="support-list" id="supportList"><div class="empty">Cargando…</div></div>
       </article>
       <article class="card">
@@ -985,6 +1003,7 @@
     stats: null,
     supportConversations: [],
     supportActiveId: null,
+    supportKindFilter: 'ALL',
     supportLastMessageId: ''
   };
 
@@ -2686,7 +2705,18 @@
     }).catch(function () {});
   }
 
-  // --- Soporte: conversaciones y chat -----------------------------------
+  // --- Soporte y sugerencias: buzón de entrada y chat -------------------
+  function supportKindOf(c) {
+    return c.kind === 'SUGGESTION' ? 'SUGGESTION' : 'SUPPORT';
+  }
+
+  function setSupportBadge(id, count) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = count > 99 ? '99+' : String(count);
+    el.style.display = count > 0 ? 'inline-flex' : 'none';
+  }
+
   function refreshSupportList() {
     getJSON('/api/monitor/support/conversations').then(function (payload) {
       var items = payload.items || [];
@@ -2697,22 +2727,38 @@
         badge.textContent = total > 99 ? '99+' : String(total);
         badge.style.display = total > 0 ? 'inline-flex' : 'none';
       }
+      var suggestions = items.filter(function (c) { return supportKindOf(c) === 'SUGGESTION'; });
+      var supportItems = items.filter(function (c) { return supportKindOf(c) !== 'SUGGESTION'; });
+      setSupportBadge('supportCountAll', total);
+      setSupportBadge('supportCountSupport', supportItems.reduce(function (n, c) { return n + (c.unreadForMonitor || 0); }, 0));
+      setSupportBadge('supportCountSuggestion', suggestions.reduce(function (n, c) { return n + (c.unreadForMonitor || 0); }, 0));
+      document.querySelectorAll('#supportFilters .support-filter').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-support-filter') === state.supportKindFilter);
+      });
+      var visible = state.supportKindFilter === 'ALL' ? items
+        : items.filter(function (c) { return supportKindOf(c) === state.supportKindFilter; });
       var summary = $('supportListSummary');
-      if (summary) summary.textContent = items.length + ' conversación(es) · ' + total + ' sin leer';
+      if (summary) summary.textContent = visible.length + ' conversación(es) · ' + total + ' sin leer en total';
       var list = $('supportList');
       if (!list) return;
-      if (!items.length) {
-        list.innerHTML = '<div class="empty">Aún no hay conversaciones de soporte.</div>';
+      if (!visible.length) {
+        var emptyText = state.supportKindFilter === 'SUGGESTION'
+          ? 'Aún no hay sugerencias de usuarios.'
+          : (state.supportKindFilter === 'SUPPORT' ? 'Aún no hay conversaciones de soporte.' : 'Aún no hay conversaciones.');
+        list.innerHTML = '<div class="empty">' + emptyText + '</div>';
         return;
       }
-      list.innerHTML = items.map(function (c) {
+      list.innerHTML = visible.map(function (c) {
         var active = c.id === state.supportActiveId ? ' active' : '';
         var unread = c.unreadForMonitor > 0 ? '<span class="support-badge">' + c.unreadForMonitor + '</span>' : '';
         var when = c.lastMessageAt ? fmtClock(c.lastMessageAt) : '—';
+        var isSuggestion = supportKindOf(c) === 'SUGGESTION';
+        var kindChip = '<span class="support-kind' + (isSuggestion ? ' suggestion' : '') + '">' +
+          (isSuggestion ? 'Sugerencia' : 'Soporte') + '</span>';
         return '<div class="support-conv' + active + '" data-support-id="' + esc(c.id) + '">' +
           '<div class="top"><span class="name">' + esc(c.userName || c.userId) + '</span>' + unread + '</div>' +
           '<div class="preview">' + esc(c.lastMessage || 'Sin mensajes') + '</div>' +
-          '<div class="meta"><span>' + esc(c.userRole || '—') + '</span><span>' + when + '</span></div>' +
+          '<div class="meta">' + kindChip + '<span>' + esc(c.userRole || '—') + '</span><span>' + when + '</span></div>' +
           '</div>';
       }).join('');
     }).catch(function () { /* se reintenta en el próximo sondeo */ });
@@ -2739,7 +2785,7 @@
     box.innerHTML = messages.map(function (m) {
       var fromMonitor = m.senderType === 'MONITOR';
       return '<div class="support-msg ' + (fromMonitor ? 'monitor' : 'user') + '">' +
-        '<span class="who">' + (fromMonitor ? 'Soporte Bues App' : 'Usuario') + '</span>' +
+        '<span class="who">' + (fromMonitor ? esc(m.senderName || 'Soporte Bues App') : 'Usuario') + '</span>' +
         esc(m.text) +
         '<span class="when">' + fmtClock(m.createdAt) + '</span>' +
         '</div>';
@@ -2752,7 +2798,11 @@
     state.supportLastMessageId = '';
     getJSON('/api/monitor/support/conversations/' + encodeURIComponent(id)).then(function (conv) {
       $('supportChatTitle').textContent = conv.userName || conv.userId;
-      $('supportChatMeta').textContent = (conv.userEmail || '') + (conv.userRole ? ' · ' + conv.userRole : '');
+      var kindLabel = conv.kind === 'SUGGESTION' ? 'Sugerencia' : 'Soporte';
+      $('supportChatMeta').textContent = (conv.userEmail || '') + (conv.userRole ? ' · ' + conv.userRole : '') + ' · ' + kindLabel;
+      $('supportReplyInput').placeholder = conv.kind === 'SUGGESTION'
+        ? 'Escribe la respuesta a la sugerencia…'
+        : 'Escribe la respuesta al usuario…';
       $('supportReplyForm').style.display = 'flex';
       var msgs = conv.messages || [];
       state.supportLastMessageId = msgs.length ? msgs[msgs.length - 1].id : '';
@@ -3442,6 +3492,13 @@
       button.textContent = 'Guardar';
       alert('No se pudo guardar ' + key);
     });
+  });
+
+  $('supportFilters').addEventListener('click', function (event) {
+    var button = event.target.closest('[data-support-filter]');
+    if (!button) return;
+    state.supportKindFilter = button.getAttribute('data-support-filter') || 'ALL';
+    refreshSupportList();
   });
 
   $('supportList').addEventListener('click', function (event) {

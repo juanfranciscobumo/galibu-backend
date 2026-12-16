@@ -42,4 +42,20 @@ public class SupportController {
         log.info("support send userId={}", auth.getName());
         return service.sendFromUser(auth.getName(), request);
     }
+
+    /** Buzón de sugerencias: mismo hilo respondible, conversación separada. */
+    @GetMapping("/suggestions/conversation")
+    public SupportConversationDto suggestionConversation(Authentication auth) {
+        log.debug("support suggestions conversation userId={}", auth.getName());
+        return service.conversationForUser(auth.getName(), SupportConversation.KIND_SUGGESTION);
+    }
+
+    @PostMapping("/suggestions/messages")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SupportMessageDto sendSuggestion(
+        Authentication auth, @Valid @RequestBody SendSupportMessageRequest request
+    ) {
+        log.info("support suggestion send userId={}", auth.getName());
+        return service.sendFromUser(auth.getName(), SupportConversation.KIND_SUGGESTION, request);
+    }
 }

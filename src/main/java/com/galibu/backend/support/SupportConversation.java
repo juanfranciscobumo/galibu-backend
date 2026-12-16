@@ -6,26 +6,46 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Hilo de soporte de un usuario con el equipo de Bues App. */
+/**
+ * Hilo de un usuario con el equipo de Bues App. Una conversación por usuario y
+ * tipo: el chat de ayuda (SUPPORT) y el buzón de sugerencias (SUGGESTION)
+ * comparten mensajes, no-leídos y respuestas desde el monitor.
+ */
 @Entity
-@Table(name = "support_conversations")
+@Table(
+    name = "support_conversations",
+    uniqueConstraints = @UniqueConstraint(
+        name = "uk_support_conversations_user_kind",
+        columnNames = {"user_id", "kind"}
+    )
+)
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class SupportConversation {
 
+    /** Chat de ayuda («Ayuda y soporte» en la app). */
+    public static final String KIND_SUPPORT = "SUPPORT";
+
+    /** Buzón de sugerencias («Sugerencias» en la app). */
+    public static final String KIND_SUGGESTION = "SUGGESTION";
+
     @Id
     @Column(length = 64)
     private String id;
 
-    @Column(name = "user_id", nullable = false, length = 64, unique = true)
+    @Column(name = "user_id", nullable = false, length = 64)
     private String userId;
+
+    @Column(name = "kind", nullable = false, length = 20)
+    private String kind = KIND_SUPPORT;
 
     @Column(name = "user_name", nullable = false, length = 120)
     private String userName = "";

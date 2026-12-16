@@ -16,8 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Chat de soporte: el usuario escribe desde la app y el equipo de Bues App
- * responde desde el dashboard de monitoreo. Una conversación por usuario.
+ * Chat de soporte y buzón de sugerencias: el usuario escribe desde la app y
+ * el equipo de Bues App responde desde el dashboard de monitoreo. Una
+ * conversación por usuario y tipo (SUPPORT o SUGGESTION).
  */
 @Service
 public class SupportService {
@@ -42,10 +43,17 @@ public class SupportService {
         this.notifications = notifications;
     }
 
-    /** Devuelve la conversación del usuario, creándola en el primer contacto. */
+    /** Devuelve la conversación de soporte del usuario, creándola en el primer contacto. */
     @Transactional
     public SupportConversation getOrCreate(String userId) {
-        var existing = conversations.findByUserId(userId);
+        return getOrCreate(userId, SupportConversation.KIND_SUPPORT);
+    }
+
+    /** Devuelve la conversación del usuario para el tipo dado, creándola en el primer contacto. */
+    @Transactional
+    public SupportConversation getOrCreate(String userId, String kindRaw) {
+        String kind = normalizeKind(kindRaw);
+        var existing = conversations.findByUserIdAndKind(userId, kind);
         if (existing.isPresent()) {
             return existing.get();
         }
@@ -53,6 +61,7 @@ public class SupportService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
         SupportConversation conversation = new SupportConversation();
         conversation.setUserId(userId);
+        conversation.setKind(kind);
         conversation.setUserName(user.getName() == null ? "" : user.getName());
         conversation.setUserEmail(user.getEmail() == null ? "" : user.getEmail());
         conversation.setUserRole(user.getRole() == null ? "" : user.getRole());
@@ -67,10 +76,16 @@ public class SupportService {
         }
     }
 
-    /** Conversación completa para la app. Marca como leídos los mensajes de soporte. */
+    /** Conversación de soporte completa para la app. Marca como leídos los mensajes de soporte. */
     @Transactional
     public SupportConversationDto conversationForUser(String userId) {
-        SupportConversation conversation = getOrCreate(userId);
+        return conversationForUser(userId, SupportConversation.KIND_SUPPORT);
+    }
+
+    /** Conversación del tipo dado para la app. Marca leídos los mensajes del equipo. */
+    @Transactional
+    public SupportConversationDto conversationForUser(String userId, String kind) {
+        SupportConversation conversation = getOrCreate(userId, kind);
         if (conversation.getUnreadForUser() > 0) {
             conversation.setUnreadForUser(0);
             conversations.save(conversation);
@@ -78,11 +93,19 @@ public class SupportService {
         return SupportConversationDto.from(conversation, messagesFor(conversation.getId()));
     }
 
-    /** Envía un mensaje del usuario al equipo de soporte. */
+    /** Envía un mensaje del usuario al chat de soporte. */
     @Transactional
     public SupportMessageDto sendFromUser(String userId, SendSupportMessageRequest request) {
+        return sendFromUser(userId, SupportConversation.KIND_SUPPORT, request);
+    }
+
+    /** Envía un mensaje del usuario al hilo del tipo dado (soporte o sugerencias). */
+    @Transactional
+    public SupportMessageDto sendFromUser(
+        String userId, String kind, SendSupportMessageRequest request
+    ) {
         String text = normalize(request == null ? null : request.text());
-        SupportConversation conversation = getOrCreate(userId);
+        SupportConversation conversation = getOrCreate(userId, kind);
         SupportMessage saved = saveMessage(
             conversation, SupportMessage.SENDER_USER, conversation.getUserName(), text);
         conversation.setLastMessage(preview(text));
@@ -117,8 +140,10 @@ public class SupportService {
     public SupportMessageDto replyFromMonitor(String conversationId, SendSupportMessageRequest request) {
         String text = normalize(request == null ? null : request.text());
         SupportConversation conversation = find(conversationId);
+        boolean suggestion = SupportConversation.KIND_SUGGESTION.equals(conversation.getKind());
         SupportMessage saved = saveMessage(
-            conversation, SupportMessage.SENDER_MONITOR, "Soporte Bues App", text);
+            conversation, SupportMessage.SENDER_MONITOR,
+            suggestion ? "Bues App" : "Soporte Bues App", text);
         conversation.setLastMessage(preview(text));
         conversation.setLastMessageAt(saved.getCreatedAt());
         conversation.setUnreadForUser(conversation.getUnreadForUser() + 1);
@@ -128,7 +153,7 @@ public class SupportService {
         try {
             notifications.notifyUser(
                 conversation.getUserId(),
-                "Soporte Bues App",
+                suggestion ? "Respuesta a tu sugerencia" : "Soporte Bues App",
                 preview(text),
                 null
             );
@@ -163,6 +188,17 @@ public class SupportService {
         message.setSenderName(senderName == null ? "" : senderName);
         message.setText(text);
         return messages.save(message);
+    }
+
+    private static String normalizeKind(String raw) {
+        String kind = raw == null || raw.isBlank()
+            ? SupportConversation.KIND_SUPPORT
+            : raw.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!SupportConversation.KIND_SUPPORT.equals(kind)
+            && !SupportConversation.KIND_SUGGESTION.equals(kind)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo de conversación no válido");
+        }
+        return kind;
     }
 
     private static String normalize(String raw) {

@@ -79,9 +79,15 @@ class AccountAnonymizationServiceTest {
         SupportConversation conversation = new SupportConversation();
         conversation.setId("c1");
         conversation.setUserId("u1");
+        SupportConversation suggestion = new SupportConversation();
+        suggestion.setId("c2");
+        suggestion.setUserId("u1");
+        suggestion.setKind(SupportConversation.KIND_SUGGESTION);
         when(users.findById("u1")).thenReturn(Optional.of(user));
         when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
-        when(supportConversations.findByUserId("u1")).thenReturn(Optional.of(conversation));
+        // Soporte y sugerencias: ambas conversaciones se borran al anonimizar.
+        when(supportConversations.findAllByUserId("u1"))
+            .thenReturn(java.util.List.of(conversation, suggestion));
 
         assertTrue(service.anonymize("u1"));
 
@@ -103,7 +109,9 @@ class AccountAnonymizationServiceTest {
         verify(ratings).anonymizeCommentsForUser("u1");
         verify(chatMessages).anonymizeSenderName("u1", "Usuario eliminado");
         verify(supportMessages).deleteByConversationId("c1");
+        verify(supportMessages).deleteByConversationId("c2");
         verify(supportConversations).delete(conversation);
+        verify(supportConversations).delete(suggestion);
         verify(storage).deleteUserObjects("u1");
         verify(users, never()).delete(any(User.class));
     }

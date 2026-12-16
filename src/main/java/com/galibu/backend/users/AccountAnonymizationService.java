@@ -79,8 +79,9 @@ public class AccountAnonymizationService {
         ratings.anonymizeCommentsForUser(uid);
         chatMessages.anonymizeSenderName(uid, DELETED_NAME);
 
-        // El soporte es PII pura y no forma parte del historial del servicio.
-        supportConversations.findByUserId(uid).ifPresent(conversation -> {
+        // El soporte y las sugerencias son PII pura y no forman parte del
+        // historial del servicio: se borran todas sus conversaciones.
+        supportConversations.findAllByUserId(uid).forEach(conversation -> {
             supportMessages.deleteByConversationId(conversation.getId());
             supportConversations.delete(conversation);
         });

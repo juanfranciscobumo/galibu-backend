@@ -53,7 +53,8 @@ class SupportServiceTest {
     @Test
     void userMessageIncrementsMonitorUnread() {
         SupportConversation conversation = conversation();
-        when(conversations.findByUserId("user-1")).thenReturn(Optional.of(conversation));
+        when(conversations.findByUserIdAndKind("user-1", SupportConversation.KIND_SUPPORT))
+            .thenReturn(Optional.of(conversation));
         when(messages.save(any(SupportMessage.class))).thenAnswer(call -> call.getArgument(0));
 
         var dto = service.sendFromUser("user-1", new SendSupportMessageRequest("Hola, necesito ayuda"));
@@ -85,7 +86,8 @@ class SupportServiceTest {
     void openingConversationClearsUserUnread() {
         SupportConversation conversation = conversation();
         conversation.setUnreadForUser(3);
-        when(conversations.findByUserId("user-1")).thenReturn(Optional.of(conversation));
+        when(conversations.findByUserIdAndKind("user-1", SupportConversation.KIND_SUPPORT))
+            .thenReturn(Optional.of(conversation));
         when(messages.findByConversationIdOrderByCreatedAtAsc("conv-1")).thenReturn(java.util.List.of());
 
         var dto = service.conversationForUser("user-1");
@@ -93,6 +95,67 @@ class SupportServiceTest {
         assertEquals(0, dto.unreadForUser());
         assertEquals(0, conversation.getUnreadForUser());
         verify(conversations).save(conversation);
+    }
+
+    @Test
+    void suggestionMessageUsesSeparateSuggestionConversation() {
+        SupportConversation suggestion = conversation();
+        suggestion.setId("conv-sug");
+        suggestion.setKind(SupportConversation.KIND_SUGGESTION);
+        when(conversations.findByUserIdAndKind("user-1", SupportConversation.KIND_SUGGESTION))
+            .thenReturn(Optional.of(suggestion));
+        when(messages.save(any(SupportMessage.class))).thenAnswer(call -> call.getArgument(0));
+
+        var dto = service.sendFromUser(
+            "user-1", SupportConversation.KIND_SUGGESTION,
+            new SendSupportMessageRequest("Sería útil agregar pagos con PSE"));
+
+        assertEquals(SupportMessage.SENDER_USER, dto.senderType());
+        assertEquals(SupportConversation.KIND_SUGGESTION, suggestion.getKind());
+        assertEquals(1, suggestion.getUnreadForMonitor());
+        assertEquals("Sería útil agregar pagos con PSE", suggestion.getLastMessage());
+        // Nunca toca la conversación de soporte del mismo usuario.
+        verify(conversations, never()).findByUserIdAndKind("user-1", SupportConversation.KIND_SUPPORT);
+    }
+
+    @Test
+    void firstSuggestionCreatesSuggestionConversationForUser() {
+        com.galibu.backend.users.User user = new com.galibu.backend.users.User();
+        user.setId("user-9");
+        user.setName("Luz");
+        user.setEmail("luz@example.com");
+        user.setRole("PROFESSIONAL");
+        when(conversations.findByUserIdAndKind("user-9", SupportConversation.KIND_SUGGESTION))
+            .thenReturn(Optional.empty());
+        when(users.findById("user-9")).thenReturn(Optional.of(user));
+        when(conversations.saveAndFlush(any(SupportConversation.class)))
+            .thenAnswer(call -> call.getArgument(0));
+
+        SupportConversation created = service.getOrCreate("user-9", SupportConversation.KIND_SUGGESTION);
+
+        assertEquals("user-9", created.getUserId());
+        assertEquals(SupportConversation.KIND_SUGGESTION, created.getKind());
+        assertEquals("Luz", created.getUserName());
+        assertEquals("luz@example.com", created.getUserEmail());
+    }
+
+    @Test
+    void monitorReplyToSuggestionPushesSuggestionTitle() {
+        SupportConversation suggestion = conversation();
+        suggestion.setId("conv-sug");
+        suggestion.setKind(SupportConversation.KIND_SUGGESTION);
+        when(conversations.findById("conv-sug")).thenReturn(Optional.of(suggestion));
+        org.mockito.ArgumentCaptor<SupportMessage> savedMessage =
+            org.mockito.ArgumentCaptor.forClass(SupportMessage.class);
+        when(messages.save(any(SupportMessage.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.replyFromMonitor("conv-sug", new SendSupportMessageRequest("Gracias, lo tendremos en cuenta"));
+
+        verify(messages).save(savedMessage.capture());
+        assertEquals("Bues App", savedMessage.getValue().getSenderName());
+        assertEquals(1, suggestion.getUnreadForUser());
+        verify(notifications).notifyUser(
+            eq("user-1"), eq("Respuesta a tu sugerencia"), eq("Gracias, lo tendremos en cuenta"), isNull());
     }
 
     @Test
