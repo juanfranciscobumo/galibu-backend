@@ -43,12 +43,26 @@ class StorageControllerTest {
 
         StorageController.UploadResponse response = controller.upload(auth, "profile", file, "../x", null, null);
 
+        // Path único por subida (prefijo fijo + UUID): una ruta fija rotaría el
+        // download token y dejaría 403 las URLs de perfil ya guardadas en BD.
+        org.mockito.ArgumentCaptor<String> pathCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(storage).uploadImage(
-            eq("profiles/user-1_avatar.png"),
+            pathCaptor.capture(),
             any(byte[].class),
             eq("image/png"));
+        assertThat(pathCaptor.getValue()).startsWith("profiles/user-1_avatar_").endsWith(".png");
         assertThat(response.url()).startsWith("https://");
         assertThat(response.contentType()).isEqualTo("image/png");
+
+        controller.upload(auth, "profile", png(), null, null, null);
+        org.mockito.ArgumentCaptor<String> secondPathCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(storage, org.mockito.Mockito.times(2)).uploadImage(
+            secondPathCaptor.capture(),
+            any(byte[].class),
+            eq("image/png"));
+        java.util.List<String> profilePaths = secondPathCaptor.getAllValues();
+        assertThat(profilePaths).hasSize(2);
+        assertThat(profilePaths.get(1)).isNotEqualTo(profilePaths.get(0));
     }
 
     @Test

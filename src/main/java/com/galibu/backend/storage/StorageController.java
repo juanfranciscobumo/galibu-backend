@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -197,7 +198,13 @@ public class StorageController {
         String safeUid = safeSegment(uid, "user");
         String objectPath;
         if ("profile".equals(kind)) {
-            objectPath = "profiles/" + safeUid + "_avatar." + extension;
+            // Ruta única por subida: si el path fuera fijo (<uid>_avatar.jpg),
+            // cada subida rota el download token del objeto y las URLs ya
+            // guardadas en BD quedan 403 (Permission denied) en cuanto el
+            // token nuevo no llega a persistirse (PATCH fallido, login con
+            // Google que re-sube el avatar, etc.). Con UUID por subida, la
+            // URL persistida nunca es invalidada por subidas posteriores.
+            objectPath = "profiles/" + safeUid + "_avatar_" + UUID.randomUUID() + "." + extension;
         } else if ("work".equals(kind)) {
             String safePhotoId = safeSegment(photoId == null || photoId.isBlank() ? imageId : photoId, "work");
             objectPath = "work_photos/" + safeUid + "_" + safePhotoId + "." + extension;

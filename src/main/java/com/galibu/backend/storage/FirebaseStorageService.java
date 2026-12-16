@@ -49,7 +49,13 @@ public class FirebaseStorageService {
             .bucket(bucketName)
             .getStorage();
 
-        String downloadToken = UUID.randomUUID().toString();
+        // Si el objeto ya existe (reintento/re-subida al mismo path), reutilizar
+        // su download token: rotarlo invalidaría las URLs ya guardadas en BD
+        // que apuntan a este objeto (403 Permission denied en la app).
+        String downloadToken = existingDownloadToken(storage, bucketName, objectPath);
+        if (downloadToken == null) {
+            downloadToken = UUID.randomUUID().toString();
+        }
         BlobInfo info = BlobInfo.newBuilder(bucketName, objectPath)
             .setContentType(detectedContentType)
             .setCacheControl("private, max-age=31536000, immutable")
@@ -66,6 +72,34 @@ public class FirebaseStorageService {
             + "?alt=media&token="
             + downloadToken;
         return new UploadResult(url, objectPath, detectedContentType);
+    }
+
+    /**
+     * Token de descarga vigente del objeto, si ya existe. Nunca se registra el
+     * token en logs (solo el path). Ante cualquier error se devuelve null y la
+     * subida genera un token nuevo, como antes.
+     */
+    private String existingDownloadToken(Storage storage, String bucketName, String objectPath) {
+        try {
+            Blob existing = storage.get(bucketName, objectPath);
+            if (existing == null) {
+                return null;
+            }
+            Map<String, String> metadata = existing.getMetadata();
+            if (metadata == null) {
+                return null;
+            }
+            String tokens = metadata.get("firebaseStorageDownloadTokens");
+            if (tokens == null || tokens.isBlank()) {
+                return null;
+            }
+            // Firebase admite varios tokens separados por coma: conservar el primero.
+            String first = tokens.split(",")[0].trim();
+            return first.isEmpty() ? null : first;
+        } catch (Exception ex) {
+            log.warn("[STORAGE] sin token reutilizable path={}: {}", objectPath, ex.getMessage());
+            return null;
+        }
     }
 
     private String bucketName() {
