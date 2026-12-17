@@ -413,6 +413,20 @@
   .config-edit { display: flex; gap: 6px; align-items: center; }
   .config-input { background: #0A1322; border: 1px solid var(--border-soft); color: #D7E3F5; border-radius: 8px; padding: 4px 8px; font-size: 11.5px; min-width: 90px; }
   .config-input:focus { border-color: rgba(47, 123, 255, .6); outline: none; }
+  /* Interruptor (toggle) para claves booleanas de configuración */
+  .switch { position: relative; display: inline-flex; width: 42px; height: 24px; flex-shrink: 0; cursor: pointer; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch-track {
+    position: absolute; inset: 0; border-radius: 999px; background: #1B2A44;
+    border: 1px solid var(--border); transition: background .15s;
+  }
+  .switch-track::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+    border-radius: 50%; background: #8FA3C0; transition: transform .15s, background .15s;
+  }
+  .switch input:checked + .switch-track { background: rgba(47, 123, 255, .45); border-color: rgba(47, 123, 255, .8); }
+  .switch input:checked + .switch-track::after { transform: translateX(18px); background: #2F7BFF; }
+  .switch input:focus-visible + .switch-track { outline: 2px solid rgba(47, 123, 255, .7); outline-offset: 2px; }
   .btn.small { padding: 4px 8px; font-size: 10.5px; }
 
   /* Perfil 360 */
@@ -2490,10 +2504,12 @@
     var value = item.config_value;
     var input;
     if (type === 'BOOLEAN') {
-      input = '<select class="config-input" data-key="' + esc(item.config_key) + '">' +
-        '<option value="true"' + (String(value).toLowerCase() === 'true' ? ' selected' : '') + '>true</option>' +
-        '<option value="false"' + (String(value).toLowerCase() !== 'true' ? ' selected' : '') + '>false</option>' +
-        '</select>';
+      // Interruptor: se activa/desactiva y se guarda con el botón de la fila.
+      input = '<label class="switch" title="' + (String(value).toLowerCase() === 'true' ? 'Activo' : 'Inactivo') + '">' +
+        '<input type="checkbox" class="config-input" data-key="' + esc(item.config_key) + '"' +
+        (String(value).toLowerCase() === 'true' ? ' checked' : '') + '>' +
+        '<span class="switch-track"></span>' +
+        '</label>';
     } else if (type === 'NUMBER') {
       input = '<input class="config-input" type="number" step="any" data-key="' + esc(item.config_key) +
         '" value="' + esc(value) + '">';
@@ -3475,7 +3491,8 @@
     if (!key) return;
     var input = document.querySelector('.config-input[data-key="' + key.replace(/"/g, '\\"') + '"]');
     if (!input) return;
-    var value = (input.tagName === 'SELECT') ? input.value : input.value;
+    // Interruptores (checkbox): true/false según el estado; el resto usa su valor.
+    var value = input.type === 'checkbox' ? (input.checked ? 'true' : 'false') : input.value;
     button.disabled = true;
     button.textContent = 'Guardando…';
     csrfFetch('/api/monitor/config/' + encodeURIComponent(key), {

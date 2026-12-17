@@ -151,6 +151,7 @@ public class SecurityConfig {
                     "/api/auth/forgot-password",
                     "/api/auth/reset-password",
                     "/api/geo/**",
+                    "/api/config/public",
                     "/api/front-logs",
                     "/api/wallet/bold/webhook",
                     "/actuator/health",
