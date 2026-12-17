@@ -69,7 +69,7 @@ class RequestMetricsTest {
     void keepsErrorDetailsAndIgnoresFavicon() {
         RequestMetrics metrics = new RequestMetrics();
         metrics.record("POST", "/api/auth/login", 400, 8, "10.0.0.5",
-            "Validación fallida: email: no debe estar vacío");
+            "Validación fallida: email: no debe estar vacío", "trx_login_1");
         metrics.record("GET", "/favicon.ico", 404, 1, "10.0.0.5");
 
         Map<String, Object> snapshot = metrics.snapshot();
@@ -84,6 +84,7 @@ class RequestMetricsTest {
         assertEquals(400, ((Number) error.get("status")).intValue());
         assertEquals("/api/auth/login", error.get("path"));
         assertEquals("Validación fallida: email: no debe estar vacío", error.get("detail"));
+        assertEquals("trx_login_1", error.get("requestId"));
 
         metrics.reset();
         assertEquals(0, ((List<?>) metrics.snapshot().get("errors")).size());

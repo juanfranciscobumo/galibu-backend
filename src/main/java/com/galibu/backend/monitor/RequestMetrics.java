@@ -69,7 +69,7 @@ public class RequestMetrics {
     }
 
     public void record(String method, String path, int status, long durationMs, String client) {
-        record(method, path, status, durationMs, client, null);
+        record(method, path, status, durationMs, client, null, null);
     }
 
     public void record(
@@ -79,6 +79,18 @@ public class RequestMetrics {
         long durationMs,
         String client,
         String detail
+    ) {
+        record(method, path, status, durationMs, client, detail, null);
+    }
+
+    public void record(
+        String method,
+        String path,
+        int status,
+        long durationMs,
+        String client,
+        String detail,
+        String requestId
     ) {
         if (path == null || path.isBlank()) {
             return;
@@ -137,7 +149,7 @@ public class RequestMetrics {
         if (error) {
             synchronized (errors) {
                 errors.addFirst(new ErrorEntry(
-                    now, method, normalized, status, ms, client, truncate(detail)));
+                    now, method, normalized, status, ms, client, truncate(detail), requestId));
                 while (errors.size() > ERRORS_MAX) {
                     errors.removeLast();
                 }
@@ -628,7 +640,8 @@ public class RequestMetrics {
         int status,
         long ms,
         String client,
-        String detail
+        String detail,
+        String requestId
     ) {
         Map<String, Object> toMap() {
             Map<String, Object> map = new LinkedHashMap<>();
@@ -639,6 +652,7 @@ public class RequestMetrics {
             map.put("ms", ms);
             map.put("client", client);
             map.put("detail", detail);
+            map.put("requestId", requestId);
             return map;
         }
     }

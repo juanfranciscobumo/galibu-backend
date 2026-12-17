@@ -703,10 +703,14 @@
           <span class="muted tiny" id="traceSummary">—</span>
         </header>
         <form class="searchbar" id="traceForm">
-          <input id="traceSearch" type="search" placeholder="Buscar por request ID, ruta, app o usuario…" autocomplete="off">
+          <input id="traceSearch" type="search" placeholder="Buscar por request ID, ruta, app, usuario, estado o mensaje…" autocomplete="off">
           <button class="btn primary" type="submit">Buscar</button>
           <button class="btn" type="button" id="traceRecentBtn">Recientes</button>
         </form>
+        <div class="log-filters" id="traceFilters" style="margin-bottom:10px">
+          <button type="button" class="chip clickable active" data-trace-errors="false">Todas</button>
+          <button type="button" class="chip clickable" data-trace-errors="true">Con errores</button>
+        </div>
         <div class="trace-layout">
           <div class="trace-list" id="traceList"><div class="empty">Cargando…</div></div>
           <div class="trace-detail" id="traceDetail"><div class="empty">Selecciona una transacción para ver sus llamadas.</div></div>
@@ -993,6 +997,7 @@
     apisFilterEndpoint: '',
     traces: [],
     traceQuery: '',
+    traceErrorsOnly: false,
     selectedTrace: null,
     traceDetail: null,
     frontLogs: [],
@@ -1557,7 +1562,9 @@
         '<td class="num"><span class="status s-' + Math.floor(e.status / 100) + '">' + e.status + '</span></td>' +
         '<td class="num">' + fmtMs(e.ms) + '</td>' +
         '<td class="mono muted">' + esc(e.client || '—') + '</td>' +
-        '<td class="err-detail" title="' + esc(detail) + '">' + esc(detail) + '</td>' +
+        '<td class="err-detail" title="' + esc(detail) + '">' + esc(detail) +
+          (e.requestId ? '<div class="muted tiny">' + requestIdLink(e.requestId) + '</div>' : '') +
+        '</td>' +
         '</tr>';
     }).join('');
   }
@@ -1680,17 +1687,34 @@
     state.traceQuery = requestId;
     state.selectedTrace = null;
     state.traceDetail = null;
+    setTraceErrorsOnly(false);
     $('traceSearch').value = requestId;
     switchTab('apis-traces');
+  }
+
+  function setTraceErrorsOnly(value) {
+    state.traceErrorsOnly = !!value;
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#traceFilters button[data-trace-errors]'),
+      function (b) {
+        b.classList.toggle('active',
+          (b.getAttribute('data-trace-errors') === 'true') === state.traceErrorsOnly);
+      }
+    );
   }
 
   function renderTraceList(payload) {
     var items = payload.items || [];
     var summary = payload.summary || {};
     $('traceSummary').textContent =
-      fmtNum(summary.transactions) + ' transacciones · ' + fmtNum(summary.calls) + ' llamadas';
+      fmtNum(summary.transactions) + ' transacciones' +
+      (summary.errorTransactions ? ' · ' + fmtNum(summary.errorTransactions) + ' con error' : '') +
+      ' · ' + fmtNum(summary.calls) + ' llamadas';
     if (!items.length) {
-      $('traceList').innerHTML = '<div class="empty">No hay trazas con este filtro.</div>';
+      $('traceList').innerHTML = '<div class="empty">' +
+        (state.traceErrorsOnly
+          ? 'No hay transacciones con errores en memoria.'
+          : 'No hay trazas con este filtro.') + '</div>';
       $('traceDetail').innerHTML = '<div class="empty">Selecciona una transacción para ver sus llamadas.</div>';
       state.selectedTrace = null;
       state.traceDetail = null;
@@ -1778,7 +1802,8 @@
 
   function refreshTraces() {
     if (state.paused) return;
-    getJSON('/api/monitor/traces?q=' + encodeURIComponent(state.traceQuery || '') + '&limit=50')
+    getJSON('/api/monitor/traces?q=' + encodeURIComponent(state.traceQuery || '') +
+      '&limit=50' + (state.traceErrorsOnly ? '&errors=true' : ''))
       .then(renderTraceList)
       .catch(function () { /* la píldora de conexión ya refleja el estado */ });
   }
@@ -3346,7 +3371,17 @@
     state.traceQuery = '';
     state.selectedTrace = null;
     state.traceDetail = null;
+    setTraceErrorsOnly(false);
     $('traceSearch').value = '';
+    refreshTraces();
+  });
+
+  $('traceFilters').addEventListener('click', function (event) {
+    var button = event.target.closest('button[data-trace-errors]');
+    if (!button) return;
+    setTraceErrorsOnly(button.getAttribute('data-trace-errors') === 'true');
+    state.selectedTrace = null;
+    state.traceDetail = null;
     refreshTraces();
   });
 
@@ -3356,7 +3391,19 @@
     showTrace(card.getAttribute('data-trace-id'));
   });
 
+  $('errorsBody').addEventListener('click', function (event) {
+    var link = event.target.closest('.rid-link');
+    if (!link) return;
+    openTraceSearch(link.getAttribute('data-rid'));
+  });
+
   $('logs').addEventListener('click', function (event) {
+    var link = event.target.closest('.rid-link');
+    if (!link) return;
+    openTraceSearch(link.getAttribute('data-rid'));
+  });
+
+  $('frontLogs').addEventListener('click', function (event) {
     var link = event.target.closest('.rid-link');
     if (!link) return;
     openTraceSearch(link.getAttribute('data-rid'));

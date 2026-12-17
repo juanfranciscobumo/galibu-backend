@@ -109,7 +109,7 @@ public class RequestMetricsFilter extends OncePerRequestFilter {
             String client = clientIp(request);
 
             if (RequestMetrics.isApiPath(path)) {
-                metrics.record(request.getMethod(), path, status, durationMs, client, detail);
+                metrics.record(request.getMethod(), path, status, durationMs, client, detail, requestId);
                 usage.record(status, durationMs);
 
                 byte[] requestBody = requestBody(wrappedRequest);

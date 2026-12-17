@@ -124,12 +124,13 @@ public class MonitorController {
     public Map<String, Object> traces(
         @RequestParam(value = "q", required = false) String query,
         @RequestParam(value = "requestId", required = false) String requestId,
+        @RequestParam(value = "errors", defaultValue = "false") boolean onlyErrors,
         @RequestParam(defaultValue = "40") int limit
     ) {
         String needle = requestId != null && !requestId.isBlank() ? requestId : query;
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("query", needle == null ? "" : needle);
-        out.put("items", traces.search(needle, Math.max(1, Math.min(limit, 100))));
+        out.put("items", traces.search(needle, onlyErrors, Math.max(1, Math.min(limit, 100))));
         out.put("summary", traces.summary());
         return out;
     }

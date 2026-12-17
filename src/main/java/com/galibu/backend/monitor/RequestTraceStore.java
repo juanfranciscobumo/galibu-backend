@@ -26,6 +26,10 @@ import org.springframework.stereotype.Component;
 public class RequestTraceStore {
 
     private static final int MAX_TRACES = 300;
+    /** Las transacciones con errores se conservan aparte: el sondeo normal
+     * (presencia, configuración, refrescos) llenaba la ventana en minutos y
+     * expulsaba justo las trazas que se necesitan para diagnosticar un fallo. */
+    private static final int MAX_ERROR_TRACES = 150;
     private static final int MAX_CALLS_PER_TRACE = 40;
     private static final int MAX_BODY_CHARS = 8000;
     private static final int MAX_LONG_TEXT = 1200;
@@ -58,7 +62,6 @@ public class RequestTraceStore {
             trace.device = data.device();
             traces.put(data.requestId(), trace);
             order.addLast(data.requestId());
-            trimTraces();
         } else {
             if (isBlank(trace.app)) trace.app = data.app();
             if (isBlank(trace.platform)) trace.platform = data.platform();
@@ -68,6 +71,9 @@ public class RequestTraceStore {
         }
         trace.firstAt = Math.min(trace.firstAt, data.at());
         trace.lastAt = Math.max(trace.lastAt, callEnd);
+        if (data.status() >= 400) {
+            trace.hasError = true;
+        }
         trace.calls.add(new Call(
             data.at(),
             data.method(),
@@ -85,14 +91,20 @@ public class RequestTraceStore {
             trace.calls.remove(0);
         }
         totalCalls++;
+        trimTraces();
     }
 
-    /** Búsqueda por id, ruta, app o usuario. Vacío devuelve las más recientes. */
+    /** Búsqueda por id, ruta, app, usuario, estado o cuerpo. Vacío devuelve las más recientes. */
     public synchronized List<Map<String, Object>> search(String query, int limit) {
+        return search(query, false, limit);
+    }
+
+    /** Si {@code onlyErrors} es true, solo devuelve transacciones con algún estado &gt;= 400. */
+    public synchronized List<Map<String, Object>> search(String query, boolean onlyErrors, int limit) {
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         List<Trace> matches = new ArrayList<>();
         for (Trace trace : traces.values()) {
-            if (matches(trace, needle)) {
+            if ((!onlyErrors || trace.hasError) && matches(trace, needle)) {
                 matches.add(trace);
             }
         }
@@ -137,8 +149,9 @@ public class RequestTraceStore {
     public synchronized Map<String, Object> summary() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("transactions", traces.size());
+        out.put("errorTransactions", countTraces(true));
         out.put("calls", totalCalls);
-        out.put("capacity", MAX_TRACES);
+        out.put("capacity", MAX_TRACES + MAX_ERROR_TRACES);
         return out;
     }
 
@@ -151,18 +164,74 @@ public class RequestTraceStore {
             return true;
         }
         for (Call call : trace.calls) {
-            if (contains(call.path, needle) || contains(call.method, needle)) {
+            if (contains(call.path, needle) || contains(call.method, needle)
+                || contains(call.responseBody, needle) || contains(call.requestBody, needle)
+                || matchesStatus(call.status, needle)) {
                 return true;
             }
         }
         return false;
     }
 
-    private void trimTraces() {
-        while (traces.size() > MAX_TRACES && !order.isEmpty()) {
-            String oldest = order.removeFirst();
-            traces.remove(oldest);
+    private static boolean matchesStatus(int status, String needle) {
+        if (needle.length() != 3) {
+            return false;
         }
+        for (int i = 0; i < needle.length(); i++) {
+            if (!Character.isDigit(needle.charAt(i))) {
+                return false;
+            }
+        }
+        return Integer.parseInt(needle) == status;
+    }
+
+    private int countTraces(boolean errors) {
+        int count = 0;
+        for (Trace trace : traces.values()) {
+            if (trace.hasError == errors) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Limita por separado las transacciones exitosas y las que contienen
+     * errores. Así las exitosas rotan normalmente sin expulsar las trazas de
+     * error, que se conservan hasta {@link #MAX_ERROR_TRACES}.
+     */
+    private void trimTraces() {
+        int errors = countTraces(true);
+        while (errors > MAX_ERROR_TRACES) {
+            if (!evictOldest(true)) {
+                break;
+            }
+            errors--;
+        }
+        int successes = countTraces(false);
+        while (successes > MAX_TRACES) {
+            if (!evictOldest(false)) {
+                break;
+            }
+            successes--;
+        }
+    }
+
+    private boolean evictOldest(boolean errors) {
+        String victim = null;
+        for (String id : order) {
+            Trace trace = traces.get(id);
+            if (trace != null && trace.hasError == errors) {
+                victim = id;
+                break;
+            }
+        }
+        if (victim == null) {
+            return false;
+        }
+        order.remove(victim);
+        traces.remove(victim);
+        return true;
     }
 
     private String sanitize(byte[] body, String contentType) {
@@ -296,6 +365,7 @@ public class RequestTraceStore {
         private String version;
         private String userId;
         private String device;
+        private boolean hasError;
         private final List<Call> calls = new ArrayList<>();
 
         private Trace(String requestId, long firstAt, long lastAt) {
