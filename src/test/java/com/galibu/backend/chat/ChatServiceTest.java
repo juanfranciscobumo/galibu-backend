@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.galibu.backend.chat.dto.ChatMessageDto;
 import com.galibu.backend.chat.dto.CreateChatMessageRequest;
 import com.galibu.backend.jobs.Job;
 import com.galibu.backend.jobs.JobRepository;
@@ -21,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 class ChatServiceTest {
 
     private ChatMessageRepository messages;
+    private Job job;
     private ChatService service;
 
     @BeforeEach
@@ -31,14 +33,38 @@ class ChatServiceTest {
         NotificationService notifications = mock(NotificationService.class);
         service = new ChatService(messages, jobs, users, notifications);
 
-        Job job = new Job();
+        job = new Job();
         job.setId("job-1");
         job.setClientId("user-1");
+        job.setStatus("NEGOTIATING");
         when(jobs.findById("job-1")).thenReturn(Optional.of(job));
         User user = new User();
         user.setName("Usuario");
         when(users.findById("user-1")).thenReturn(Optional.of(user));
         when(messages.save(any(ChatMessage.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @Test
+    void rejectsMessagesOnClosedJobsWithoutChangingThem() {
+        for (String status : new String[] {"COMPLETED", "CANCELLED", "CLOSED"}) {
+            job.setStatus(status);
+            assertThatThrownBy(() -> service.send("user-1", "job-1", new CreateChatMessageRequest("Hola", "text")))
+                .isInstanceOfSatisfying(ResponseStatusException.class, ex ->
+                    assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+            // Un mensaje jamás cambia el estado del trabajo.
+            assertThat(job.getStatus()).isEqualTo(status);
+        }
+    }
+
+    @Test
+    void sendingQuickReplyOnAcceptedJobDoesNotChangeStatusOrCloseIt() {
+        job.setStatus("ACCEPTED");
+
+        ChatMessageDto sent = service.send("user-1", "job-1",
+            new CreateChatMessageRequest("Trabajo terminado con exito", "text"));
+
+        assertThat(sent.getText()).isEqualTo("Trabajo terminado con exito");
+        assertThat(job.getStatus()).isEqualTo("ACCEPTED");
     }
 
     @Test

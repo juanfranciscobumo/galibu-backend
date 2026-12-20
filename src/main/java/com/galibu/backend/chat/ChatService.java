@@ -89,6 +89,10 @@ public class ChatService {
     @Transactional
     public ChatMessageDto send(String uid, String jobId, CreateChatMessageRequest req) {
         Job job = requireParticipant(uid, jobId);
+        if (isClosed(job)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "La conversación está cerrada. No se pueden enviar más mensajes.");
+        }
         User user = users.findById(uid).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
         ChatMessage m = new ChatMessage();
@@ -115,6 +119,20 @@ public class ChatService {
                 user.getName() + ": " + preview, jobId);
         }
         return ChatMessageDto.from(saved);
+    }
+
+    /**
+     * Una conversación cerrada (servicio finalizado o cancelado) conserva su
+     * historial, pero no admite mensajes nuevos de los participantes.
+     */
+    private static boolean isClosed(Job job) {
+        String status = job == null || job.getStatus() == null ? "" : job.getStatus().trim();
+        return "COMPLETED".equalsIgnoreCase(status)
+            || "COMPLETADO".equalsIgnoreCase(status)
+            || "CANCELLED".equalsIgnoreCase(status)
+            || "CANCELADO".equalsIgnoreCase(status)
+            || "CLOSED".equalsIgnoreCase(status)
+            || "CERRADO".equalsIgnoreCase(status);
     }
 
     /**
