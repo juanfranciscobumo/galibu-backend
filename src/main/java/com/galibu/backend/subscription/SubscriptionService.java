@@ -260,6 +260,23 @@ public class SubscriptionService {
         }
     }
 
+    /**
+     * Inicio del periodo pagado vigente. El vencimiento es el fin del último
+     * periodo comprado (los renovaciones se suman al final), así que restarle
+     * la duración del último plan da el inicio de ese periodo.
+     */
+    private Long periodStart(User user) {
+        Long expiresAt = user.getSubscriptionExpiresAt();
+        if (expiresAt == null) {
+            return null;
+        }
+        String plan = subscriptions.findFirstByUserIdOrderByCreatedAtDesc(user.getId())
+            .map(Subscription::getPlan)
+            .orElse(PLAN_MONTHLY);
+        long period = PLAN_YEARLY.equals(plan) ? 365L * DAY_MS : 30L * DAY_MS;
+        return expiresAt - period;
+    }
+
     private SubscriptionDto toDto(User user, int used) {
         boolean active = hasActiveAccess(user);
         int remaining = Math.max(0, FREE_SERVICES - used);
@@ -267,6 +284,7 @@ public class SubscriptionService {
             active ? "PRO" : "FREE",
             user.getSubscriptionStatus(),
             user.getSubscriptionExpiresAt(),
+            active ? periodStart(user) : null,
             active,
             active || remaining > 0,
             FREE_SERVICES,

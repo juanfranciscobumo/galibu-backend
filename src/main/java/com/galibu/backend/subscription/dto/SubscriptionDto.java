@@ -18,6 +18,8 @@ public class SubscriptionDto {
     public String plan;
     public String status;
     public Long expiresAt;
+    /** Inicio del periodo pagado vigente (expiresAt menos la duración del plan). */
+    public Long periodStart;
     public boolean active;
     public boolean canWork;
     public int freeServicesTotal;

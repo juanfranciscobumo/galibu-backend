@@ -100,6 +100,31 @@ class SubscriptionServiceTest {
     }
 
     @Test
+    void meExposesPeriodStartFromLatestPlan() {
+        long day = 24L * 60 * 60 * 1000;
+        long expiresAt = System.currentTimeMillis() + 200L * day;
+        stubUser("PRO", "ACTIVE", expiresAt, 0);
+        Subscription latest = new Subscription();
+        latest.setPlan("YEARLY");
+        when(subscriptions.findFirstByUserIdOrderByCreatedAtDesc("pro-1"))
+            .thenReturn(Optional.of(latest));
+
+        var dto = service.me("pro-1");
+
+        assertEquals(expiresAt - 365L * day, dto.periodStart);
+        assertEquals(expiresAt, dto.expiresAt);
+    }
+
+    @Test
+    void meHasNoPeriodStartWithoutActivePro() {
+        stubUser("FREE", "NONE", null, 1);
+
+        var dto = service.me("pro-1");
+
+        assertEquals(null, dto.periodStart);
+    }
+
+    @Test
     void priceForUserUsesCustomOverrideOverGlobal() {
         User user = stubUser("FREE", "NONE", null, 0);
         user.setCustomMonthlyPrice(15000.0);
