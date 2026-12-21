@@ -37,7 +37,15 @@ public class NotificationService {
     public record PushReport(int tokens, int sent, List<String> errors) {}
 
     public boolean notifyUser(String userId, String title, String body, String jobId) {
-        return send(userId, title, body, jobId).sent() > 0;
+        return send(userId, title, body, jobId, "GENERAL").sent() > 0;
+    }
+
+    /**
+     * Push de chat: la app solo lo muestra con la app en segundo plano y nunca
+     * lo guarda en la campanita (el mensaje se lee en la conversación).
+     */
+    public boolean notifyChatUser(String userId, String title, String body, String jobId) {
+        return send(userId, title, body, jobId, "CHAT").sent() > 0;
     }
 
     public void notifyUsers(List<String> userIds, String title, String body, String jobId) {
@@ -49,6 +57,11 @@ public class NotificationService {
 
     /** Envía el push a todos los dispositivos del usuario y reporta el resultado. */
     public PushReport send(String userId, String title, String body, String jobId) {
+        return send(userId, title, body, jobId, "GENERAL");
+    }
+
+    /** Envía el push con un tipo que la app usa para decidir cómo presentarlo. */
+    public PushReport send(String userId, String title, String body, String jobId, String kind) {
         List<String> tokens = devices.findTokensByUserId(userId);
         if (tokens.isEmpty()) {
             log.info("[PUSH] sin dispositivos registrados user={} job={}", shortId(userId), jobId);
@@ -64,12 +77,13 @@ public class NotificationService {
             try {
                 Message.Builder builder = Message.builder()
                     .setToken(token)
-                    // Data-only: la app Android pinta la notificación local y
-                    // la registra en el centro in-app en TODO estado (foreground,
-                    // background o killed). Con `Notification` + `data`, Android
-                    // pinta el push pero no invoca onMessageReceived en background.
+                    // Data-only: la app recibe el push en todo estado y decide
+                    // qué hacer con él según `kind`. Con `Notification` + `data`,
+                    // Android pinta el push pero no invoca onMessageReceived en
+                    // segundo plano.
                     .putData("title", title == null ? "" : title)
-                    .putData("body", body == null ? "" : body);
+                    .putData("body", body == null ? "" : body)
+                    .putData("kind", kind == null || kind.isBlank() ? "GENERAL" : kind);
                 if (jobId != null && !jobId.isBlank()) {
                     builder.putData("jobId", jobId);
                 }

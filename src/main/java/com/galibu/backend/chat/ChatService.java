@@ -115,7 +115,7 @@ public class ChatService {
         if (otherId != null && !otherId.isBlank()) {
             String preview = req.getText() == null ? "" : req.getText();
             if (preview.length() > 80) preview = preview.substring(0, 77) + "...";
-            notifications.notifyUser(otherId, "Nuevo mensaje",
+            notifications.notifyChatUser(otherId, "Nuevo mensaje",
                 user.getName() + ": " + preview, jobId);
         }
         return ChatMessageDto.from(saved);

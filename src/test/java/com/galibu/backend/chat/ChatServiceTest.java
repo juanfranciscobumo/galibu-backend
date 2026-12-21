@@ -3,7 +3,9 @@ package com.galibu.backend.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.galibu.backend.chat.dto.ChatMessageDto;
@@ -22,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 class ChatServiceTest {
 
     private ChatMessageRepository messages;
+    private NotificationService notifications;
     private Job job;
     private ChatService service;
 
@@ -30,7 +33,7 @@ class ChatServiceTest {
         messages = mock(ChatMessageRepository.class);
         JobRepository jobs = mock(JobRepository.class);
         UserRepository users = mock(UserRepository.class);
-        NotificationService notifications = mock(NotificationService.class);
+        notifications = mock(NotificationService.class);
         service = new ChatService(messages, jobs, users, notifications);
 
         job = new Job();
@@ -54,6 +57,19 @@ class ChatServiceTest {
             // Un mensaje jamás cambia el estado del trabajo.
             assertThat(job.getStatus()).isEqualTo(status);
         }
+    }
+
+    @Test
+    void chatPushUsesChatKindAndIsNotAGeneralNotification() {
+        job.setProfessionalId("pro-1");
+        job.setStatus("ACCEPTED");
+
+        service.send("user-1", "job-1", new CreateChatMessageRequest("Hola", "text"));
+
+        // El otro participante recibe el push como CHAT; la app decide no
+        // guardarlo en la campanita ni mostrarlo con la app abierta.
+        verify(notifications).notifyChatUser(eq("pro-1"), eq("Nuevo mensaje"),
+            eq("Usuario: Hola"), eq("job-1"));
     }
 
     @Test
