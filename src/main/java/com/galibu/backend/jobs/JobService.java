@@ -316,7 +316,10 @@ public class JobService {
 
     @Transactional
     public JobDto clientAccept(String uid, String jobId) {
-        Job job = findOr404(jobId);
+        // Bloqueo pesimista de la postulación y del padre: dos aceptaciones
+        // concurrentes (misma postulación o hermanas) quedan serializadas y solo
+        // una puede asignar profesional a la solicitud padre.
+        Job job = lockOr404(jobId);
         if (!uid.equals(job.getClientId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo el cliente puede aceptar al profesional");
         }
@@ -328,7 +331,7 @@ public class JobService {
         }
         Job parent = null;
         if (job.getParentJobId() != null && !job.getParentJobId().isBlank()) {
-            parent = jobs.findById(job.getParentJobId()).orElse(null);
+            parent = jobs.findByIdForUpdate(job.getParentJobId()).orElse(null);
             if (parent != null && !"OPEN".equals(parent.getStatus())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Ya elegiste a un profesional para esta solicitud");
@@ -346,7 +349,11 @@ public class JobService {
 
         // La solicitud padre queda cubierta y las demás postulaciones se cierran.
         if (parent != null) {
+            // La solicitud padre pasa a mostrar al profesional elegido, igual que
+            // una contratación directa ya aceptada (homologa el detalle del cliente).
             parent.setStatus("ASSIGNED");
+            parent.setProfessionalId(job.getProfessionalId());
+            parent.setProfessionalName(job.getProfessionalName());
             jobs.save(parent);
             for (Job sibling : jobs.findByParentJobIdOrderByCreatedAtDesc(parent.getId())) {
                 if (sibling.getId().equals(job.getId())) continue;
@@ -457,9 +464,17 @@ public class JobService {
         if (job.getParentJobId() != null && !job.getParentJobId().isBlank()) {
             // Postulación cancelada: si aún no estaba aceptada, la solicitud
             // padre vuelve a estar abierta; si ya había sido elegida, se cierra.
-            jobs.findById(job.getParentJobId()).ifPresent(parent -> {
+            jobs.findByIdForUpdate(job.getParentJobId()).ifPresent(parent -> {
                 if ("ASSIGNED".equals(parent.getStatus())) {
-                    parent.setStatus("ACCEPTED".equals(previousStatus) ? "OPEN" : "CLOSED");
+                    if ("ACCEPTED".equals(previousStatus)) {
+                        // Se libera la solicitud: vuelve a estar abierta y sin
+                        // profesional asignado para recibir nuevas postulaciones.
+                        parent.setStatus("OPEN");
+                        parent.setProfessionalId(null);
+                        parent.setProfessionalName(null);
+                    } else {
+                        parent.setStatus("CLOSED");
+                    }
                     jobs.save(parent);
                 }
             });
@@ -541,7 +556,9 @@ public class JobService {
 
     @Transactional
     public JobDto startService(String uid, String jobId, String verificationCode) {
-        Job job = findOr404(jobId);
+        // Bloqueo pesimista: evita que dos inicios concurrentes (o un inicio y una
+        // cancelación) consuman el mismo código o se pisen el estado.
+        Job job = lockOr404(jobId);
         requireAssignedProfessional(uid, job);
         boolean isApplication = job.getParentJobId() != null && !job.getParentJobId().isBlank();
         if (isApplication && !"ACCEPTED".equals(job.getStatus())) {
@@ -569,7 +586,17 @@ public class JobService {
         clearStartServiceFailures(uid, jobId);
         job.setStatus("IN_PROGRESS");
         job.setCounterOfferSender(null);
+        // El código es de un solo uso: al validarlo se consume y no vuelve a
+        // exponerse ni puede reutilizarse.
+        job.setVerificationCode(null);
         Job saved = jobs.save(job);
+        String parentId = job.getParentJobId();
+        if (parentId != null && !parentId.isBlank()) {
+            jobs.findByIdForUpdate(parentId).ifPresent(parent -> {
+                parent.setVerificationCode(null);
+                jobs.save(parent);
+            });
+        }
         chat.postSystemMessage(jobId, "Sistema",
             "¡El profesional inició el servicio! El trabajo está en progreso.");
         chat.invalidateJobCache(jobId);
@@ -726,6 +753,12 @@ public class JobService {
     }
 
     private Job findOr404(String jobId) {        return jobs.findById(jobId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitud no existe"));
+    }
+
+    /** Igual que findOr404 pero con bloqueo pesimista de la fila (SELECT ... FOR UPDATE). */
+    private Job lockOr404(String jobId) {
+        return jobs.findByIdForUpdate(jobId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitud no existe"));
     }
 

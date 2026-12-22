@@ -1,6 +1,7 @@
 package com.galibu.backend.jobs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -146,7 +147,7 @@ class JobServiceTest {
         j.setStatus("ACCEPTED");
         j.setProfessionalId("pro-1");
         j.setVerificationCode("123456");
-        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
         when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
 
         service.startService("pro-1", "j1", "123456");
@@ -320,6 +321,7 @@ class JobServiceTest {
         Job j = job("j1");
         j.setStatus("ACCEPTED");
         j.setProfessionalId("pro-1");
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
         when(jobs.findById("j1")).thenReturn(Optional.of(j));
         when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -402,8 +404,8 @@ class JobServiceTest {
         Job parent = job("parent");
         parent.setStatus("OPEN");
         parent.setClientId("client-1");
-        when(jobs.findById("app_1")).thenReturn(Optional.of(child));
-        when(jobs.findById("parent")).thenReturn(Optional.of(parent));
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
 
         Job sibling = job("app_2");
         sibling.setParentJobId("parent");
@@ -538,8 +540,8 @@ class JobServiceTest {
         Job parent = job("parent");
         parent.setStatus("OPEN");
         parent.setClientId("client-1");
-        when(jobs.findById("app_1")).thenReturn(Optional.of(child));
-        when(jobs.findById("parent")).thenReturn(Optional.of(parent));
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
         doThrow(quotaExhausted()).when(subscriptions).assertCanWork("pro-1");
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
@@ -571,7 +573,7 @@ class JobServiceTest {
         j.setStatus("NEGOTIATING");
         j.setProfessionalId("pro-1");
         j.setVerificationCode("123456");
-        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
         doThrow(quotaExhausted()).when(subscriptions).assertCanWork("pro-1");
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
@@ -587,7 +589,7 @@ class JobServiceTest {
         j.setStatus("ACCEPTED");
         j.setProfessionalId("pro-1");
         j.setVerificationCode("123456");
-        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
         when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
 
         JobDto started = service.startService("pro-1", "j1", "123456");
@@ -595,5 +597,136 @@ class JobServiceTest {
         assertEquals("IN_PROGRESS", started.getStatus());
         verify(subscriptions).assertCanStartCountedService("pro-1");
         verify(subscriptions, never()).assertCanWork(any());
+    }
+
+    @Test
+    void clientAcceptAssignsChosenProfessionalToParentRequest() {
+        Job child = job("app_1");
+        child.setParentJobId("parent");
+        child.setStatus("NEGOTIATING");
+        child.setProfessionalId("pro-1");
+        child.setProfessionalName("Pro Uno");
+        child.setClientId("client-1");
+        Job parent = job("parent");
+        parent.setStatus("OPEN");
+        parent.setClientId("client-1");
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        when(jobs.findByParentJobIdOrderByCreatedAtDesc("parent")).thenReturn(List.of(child));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+
+        JobDto accepted = service.clientAccept("client-1", "app_1");
+
+        assertEquals("ACCEPTED", accepted.getStatus());
+        assertEquals("ASSIGNED", parent.getStatus());
+        // El padre queda con el profesional elegido para mostrar su tarjeta,
+        // igual que una contratación directa aceptada.
+        assertEquals("pro-1", parent.getProfessionalId());
+        assertEquals("Pro Uno", parent.getProfessionalName());
+    }
+
+    @Test
+    void clientAcceptRejectsWhenParentAlreadyAssigned() {
+        Job child = job("app_2");
+        child.setParentJobId("parent");
+        child.setStatus("NEGOTIATING");
+        child.setProfessionalId("pro-2");
+        child.setClientId("client-1");
+        Job parent = job("parent");
+        parent.setStatus("ASSIGNED");
+        parent.setClientId("client-1");
+        when(jobs.findByIdForUpdate("app_2")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.clientAccept("client-1", "app_2"));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals("NEGOTIATING", child.getStatus());
+        verify(jobs, never()).save(any(Job.class));
+    }
+
+    @Test
+    void verificationCodeIsOnlyExposedToClientWithAcceptedProfessional() {
+        Job openParent = job("parent");
+        openParent.setStatus("OPEN");
+        openParent.setVerificationCode("123456");
+        // Sin profesional asignado el cliente no ve código.
+        assertNull(JobDto.from(openParent, "client-1").getVerificationCode());
+
+        Job pendingChild = job("app_1");
+        pendingChild.setParentJobId("parent");
+        pendingChild.setStatus("NEGOTIATING");
+        pendingChild.setProfessionalId("pro-1");
+        pendingChild.setVerificationCode("123456");
+        // Postulación pendiente: aún no se muestra.
+        assertNull(JobDto.from(pendingChild, "client-1").getVerificationCode());
+
+        Job acceptedChild = job("app_1");
+        acceptedChild.setParentJobId("parent");
+        acceptedChild.setStatus("ACCEPTED");
+        acceptedChild.setProfessionalId("pro-1");
+        acceptedChild.setVerificationCode("123456");
+        assertEquals("123456", JobDto.from(acceptedChild, "client-1").getVerificationCode());
+        // El profesional nunca recibe el código por API.
+        assertNull(JobDto.from(acceptedChild, "pro-1").getVerificationCode());
+
+        Job assignedParent = job("parent");
+        assignedParent.setStatus("ASSIGNED");
+        assignedParent.setProfessionalId("pro-1");
+        assignedParent.setVerificationCode("123456");
+        assertEquals("123456", JobDto.from(assignedParent, "client-1").getVerificationCode());
+
+        Job inProgress = job("app_1");
+        inProgress.setStatus("IN_PROGRESS");
+        inProgress.setProfessionalId("pro-1");
+        inProgress.setVerificationCode("123456");
+        // Ya iniciado (o cerrado): no se vuelve a exponer.
+        assertNull(JobDto.from(inProgress, "client-1").getVerificationCode());
+    }
+
+    @Test
+    void startServiceConsumesCodeOnApplicationAndParent() {
+        Job child = job("app_1");
+        child.setParentJobId("parent");
+        child.setStatus("ACCEPTED");
+        child.setProfessionalId("pro-1");
+        child.setVerificationCode("123456");
+        Job parent = job("parent");
+        parent.setStatus("ASSIGNED");
+        parent.setProfessionalId("pro-1");
+        parent.setVerificationCode("123456");
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+
+        JobDto started = service.startService("pro-1", "app_1", "123456");
+
+        assertEquals("IN_PROGRESS", started.getStatus());
+        assertNull(child.getVerificationCode());
+        assertNull(parent.getVerificationCode());
+        assertNull(started.getVerificationCode());
+    }
+
+    @Test
+    void cancelAcceptedApplicationReopensParentAndClearsProfessional() {
+        Job child = job("app_1");
+        child.setParentJobId("parent");
+        child.setStatus("ACCEPTED");
+        child.setProfessionalId("pro-1");
+        Job parent = job("parent");
+        parent.setStatus("ASSIGNED");
+        parent.setProfessionalId("pro-1");
+        parent.setProfessionalName("Pro Uno");
+        when(jobs.findById("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+        when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));
+
+        service.cancel("client-1", "app_1", "ya no lo necesito");
+
+        assertEquals("CANCELLED", child.getStatus());
+        assertEquals("OPEN", parent.getStatus());
+        assertNull(parent.getProfessionalId());
+        assertNull(parent.getProfessionalName());
     }
 }

@@ -90,8 +90,14 @@ public class JobDto {
         dto.setCounterOfferAmount(job.getCounterOfferAmount());
         dto.setCounterOfferSender(job.getCounterOfferSender());
         dto.setSource(job.getSource());
-        dto.setVerificationCode(viewerId != null && viewerId.equals(job.getClientId())
-            ? job.getVerificationCode() : null);
+        // El código solo se entrega al cliente dueño, con un profesional ya
+        // asignado (no mientras hay postulaciones pendientes) y una vez aceptada
+        // la contratación. Al iniciar el servicio se consume (se borra) y deja
+        // de exponerse.
+        boolean codeVisible = viewerId != null && viewerId.equals(job.getClientId())
+            && job.getProfessionalId() != null && !job.getProfessionalId().isBlank()
+            && ("ACCEPTED".equals(job.getStatus()) || "ASSIGNED".equals(job.getStatus()));
+        dto.setVerificationCode(codeVisible ? job.getVerificationCode() : null);
         dto.setPhotos(job.getPhotos());
         dto.setUpdatedAt(job.getUpdatedAt());
         return dto;
