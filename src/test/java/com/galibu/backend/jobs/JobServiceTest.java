@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -704,6 +705,37 @@ class JobServiceTest {
         assertNull(child.getVerificationCode());
         assertNull(parent.getVerificationCode());
         assertNull(started.getVerificationCode());
+    }
+
+    @Test
+    void cancelOpenParentCancelsNegotiatingApplications() {
+        Job parent = job("parent");
+        parent.setStatus("OPEN");
+        parent.setClientId("client-1");
+        Job app1 = job("app_1");
+        app1.setParentJobId("parent");
+        app1.setStatus("NEGOTIATING");
+        app1.setProfessionalId("pro-1");
+        Job app2 = job("app_2");
+        app2.setParentJobId("parent");
+        app2.setStatus("NEGOTIATING");
+        app2.setProfessionalId("pro-2");
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(app1));
+        when(jobs.findByIdForUpdate("app_2")).thenReturn(Optional.of(app2));
+        when(jobs.findByParentJobIdOrderByCreatedAtDesc("parent")).thenReturn(List.of(app1, app2));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+        when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));
+
+        service.cancel("client-1", "parent", null);
+
+        assertEquals("CANCELLED", parent.getStatus());
+        assertEquals("CANCELLED", app1.getStatus());
+        assertEquals("CANCELLED", app2.getStatus());
+        assertEquals("La solicitud fue cancelada", app1.getCompletionReview());
+        assertEquals("La solicitud fue cancelada", app2.getCompletionReview());
+        verify(notifications).notifyUser(eq("pro-1"), anyString(), anyString(), eq("app_1"));
+        verify(notifications).notifyUser(eq("pro-2"), anyString(), anyString(), eq("app_2"));
     }
 
     @Test
