@@ -229,7 +229,9 @@ public class JobService {
      */
     @Transactional
     public JobDto apply(String uid, String jobId) {
-        Job parent = findOr404(jobId);
+        // Bloqueo pesimista del padre: serializa postulaciones concurrentes del
+        // mismo profesional para que la idempotencia no cree duplicados.
+        Job parent = lockOr404(jobId);
         // Reintento sobre una postulación ya creada: responderla tal cual SOLO
         // a sus participantes; a terceros se le aplican las validaciones de
         // abajo (rol/propia solicitud) sin filtrar el DTO.
@@ -382,7 +384,7 @@ public class JobService {
      */
     @Transactional
     public JobDto rejectApplication(String uid, String jobId) {
-        Job job = findOr404(jobId);
+        Job job = lockOr404(jobId);
         if (!uid.equals(job.getClientId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Solo el cliente puede rechazar una postulación");
@@ -416,7 +418,7 @@ public class JobService {
      */
     @Transactional
     public JobDto professionalAccept(String uid, String jobId) {
-        Job job = findOr404(jobId);
+        Job job = lockOr404(jobId);
         requireAssignedProfessional(uid, job);
         if (!"NEGOTIATING".equals(job.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -439,7 +441,7 @@ public class JobService {
 
     @Transactional
     public JobDto cancel(String uid, String jobId, String reason) {
-        Job job = findOr404(jobId);
+        Job job = lockOr404(jobId);
         requireParticipant(uid, job);
         if ("COMPLETED".equals(job.getStatus()) || "CANCELLED".equals(job.getStatus())
             || "IN_PROGRESS".equals(job.getStatus()) || "EN_PROGRESO".equals(job.getStatus())) {
@@ -485,6 +487,8 @@ public class JobService {
                         && !"IN_PROGRESS".equals(child.getStatus())) {
                     continue;
                 }
+                child = jobs.findByIdForUpdate(child.getId()).orElse(null);
+                if (child == null) continue;
                 child.setStatus("CANCELLED");
                 child.setCompletionReview("La solicitud fue cancelada");
                 jobs.save(child);
@@ -505,7 +509,7 @@ public class JobService {
 
     @Transactional
     public void delete(String uid, String jobId) {
-        Job job = findOr404(jobId);
+        Job job = lockOr404(jobId);
         if (!uid.equals(job.getClientId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo el cliente puede eliminar su solicitud");
         }
@@ -610,7 +614,9 @@ public class JobService {
         if (uid == null || uid.isBlank()) {
             return;
         }
-        users.findById(uid).ifPresent(u -> {
+        // Lock pesimista: dos finalizaciones concurrentes del mismo usuario no
+        // deben perder incrementos del contador.
+        users.findByIdForUpdate(uid).ifPresent(u -> {
             u.setCompletedJobs(u.getCompletedJobs() + 1);
             users.save(u);
         });
@@ -618,7 +624,9 @@ public class JobService {
 
     @Transactional
     public JobDto finishService(String uid, String jobId, Integer stars, String comment) {
-        Job job = findOr404(jobId);
+        // Bloqueo pesimista: serializa cierres/calificaciones concurrentes de la
+        // misma solicitud (cliente y profesional a la vez).
+        Job job = lockOr404(jobId);
         if ("COMPLETED".equals(job.getStatus())) {
             // Cliente y profesional pueden dejar su propia calificación tras
             // completar; no pueden repetir la acción que finaliza el servicio.
@@ -639,7 +647,7 @@ public class JobService {
             if (shouldRate) {
                 rateIgnoringDuplicates(uid, jobId, stars, comment);
             }
-            return JobDto.from(findOr404(jobId), uid);
+            return JobDto.from(job, uid);
         }
         if (!"COMPLETED".equals(job.getStatus()) && !"IN_PROGRESS".equals(job.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -665,7 +673,7 @@ public class JobService {
         }
         chat.invalidateJobCache(jobId);
         if (job.getParentJobId() != null && !job.getParentJobId().isBlank()) chat.invalidateJobCache(job.getParentJobId());
-        return JobDto.from(findOr404(jobId), uid);
+        return JobDto.from(job, uid);
     }
 
     /**
@@ -688,7 +696,7 @@ public class JobService {
         if (child.getParentJobId() == null || child.getParentJobId().isBlank()) {
             return;
         }
-        jobs.findById(child.getParentJobId()).ifPresent(parent -> {
+        jobs.findByIdForUpdate(child.getParentJobId()).ifPresent(parent -> {
             if ("ASSIGNED".equals(parent.getStatus())) {
                 parent.setStatus("CLOSED");
                 jobs.save(parent);

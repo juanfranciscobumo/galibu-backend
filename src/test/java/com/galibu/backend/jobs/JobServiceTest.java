@@ -120,7 +120,7 @@ class JobServiceTest {
     @Test
     void cancelGuardsParticipantAndClosedStates() {
         Job j = job("j1");
-        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
         when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
         when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));
 
@@ -161,7 +161,7 @@ class JobServiceTest {
         Job j = job("j1");
         j.setStatus("ACCEPTED");
         j.setProfessionalId("pro-1");
-        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
         when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
         when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));
 
@@ -322,7 +322,6 @@ class JobServiceTest {
         j.setStatus("ACCEPTED");
         j.setProfessionalId("pro-1");
         when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
-        when(jobs.findById("j1")).thenReturn(Optional.of(j));
         when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
 
         j.setVerificationCode("123456");
@@ -355,7 +354,7 @@ class JobServiceTest {
         Job j = job("j1");
         j.setStatus("IN_PROGRESS");
         j.setProfessionalId("pro-1");
-        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
         when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
 
         JobDto finished = service.finishService("pro-1", "j1", null, null);
@@ -370,7 +369,7 @@ class JobServiceTest {
         Job parent = job("parent");
         parent.setStatus("OPEN");
         parent.setClientId("client-1");
-        when(jobs.findById("parent")).thenReturn(Optional.of(parent));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
         User pro = client("pro-1");
         pro.setRole("PROFESSIONAL");
         when(users.findById("pro-1")).thenReturn(Optional.of(pro));
@@ -389,7 +388,7 @@ class JobServiceTest {
         existing.setProfessionalId("pro-1");
         existing.setStatus("NEGOTIATING");
         when(jobs.findByParentJobIdAndProfessionalId("parent", "pro-1")).thenReturn(List.of(existing));
-        when(jobs.findById("parent")).thenReturn(Optional.of(parent));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
         JobDto again = service.apply("pro-1", "parent");
         assertEquals("app_existing", again.getId());
     }
@@ -430,7 +429,7 @@ class JobServiceTest {
         Job parent = job("parent");
         parent.setStatus("OPEN");
         parent.setClientId("client-1");
-        when(jobs.findById("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(child));
         when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
 
         JobDto rejected = service.rejectApplication("client-1", "app_1");
@@ -477,7 +476,7 @@ class JobServiceTest {
     void deleteBlocksAcceptedAndInProgressJobs() {
         Job j = job("j1");
         j.setStatus("ACCEPTED");
-        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
 
         ResponseStatusException blocked = assertThrows(ResponseStatusException.class,
             () -> service.delete("client-1", "j1"));
@@ -499,7 +498,7 @@ class JobServiceTest {
         Job parent = job("parent");
         parent.setStatus("OPEN");
         parent.setClientId("client-1");
-        when(jobs.findById("parent")).thenReturn(Optional.of(parent));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
         User pro = client("pro-1");
         pro.setRole("PROFESSIONAL");
         when(users.findById("pro-1")).thenReturn(Optional.of(pro));
@@ -517,7 +516,7 @@ class JobServiceTest {
         Job parent = job("parent");
         parent.setStatus("OPEN");
         parent.setClientId("client-1");
-        when(jobs.findById("parent")).thenReturn(Optional.of(parent));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
         User pro = client("pro-1");
         pro.setRole("PROFESSIONAL");
         when(users.findById("pro-1")).thenReturn(Optional.of(pro));
@@ -557,7 +556,7 @@ class JobServiceTest {
         j.setStatus("NEGOTIATING");
         j.setProfessionalId("pro-1");
         j.setClientId("client-1");
-        when(jobs.findById("j1")).thenReturn(Optional.of(j));
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
         doThrow(quotaExhausted()).when(subscriptions).assertCanWork("pro-1");
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
@@ -717,7 +716,7 @@ class JobServiceTest {
         parent.setStatus("ASSIGNED");
         parent.setProfessionalId("pro-1");
         parent.setProfessionalName("Pro Uno");
-        when(jobs.findById("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(child));
         when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
         when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
         when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));

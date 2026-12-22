@@ -1,179 +1,120 @@
-# Galibu-BE — Backend API + Firebase
+# Galibu-BE — Backend de Bues App
 
-API Spring Boot + MySQL que reemplaza a Firestore/Auth como base de datos.
-Firebase se conserva solo para: push (FCM), chat en tiempo real
-(`jobs/{id}/chats`, `typing`) y Storage (fotos/documentos).
+API Spring Boot 3 + MySQL + Flyway que es la **fuente de verdad** de Bues App
+junto con Room en las apps Android. No hay Firestore para datos de negocio:
+Firebase se usa solo para FCM (push) y Storage (fotos/documentos). El correo de
+recuperación de contraseña sale por Resend/SMTP, Google Sign-In se verifica con
+`GOOGLE_CLIENT_IDS` y los pagos pasan por Bold.
 
 ## Requisitos
 
 - JDK 21
-- MySQL corriendo en `localhost:3306` (XAMPP) con base `galibu` y usuario `galibu`
-  (ver comandos abajo; Flyway crea el esquema solo)
+- MySQL 8 (en producción, contenedor `galibu-db` en OCI)
+- Variables de entorno (nunca commitear secretos; ver `.env` en el servidor)
 
 ## Configuración
 
-Variables de entorno (con default de desarrollo):
+| Variable | Default / uso |
+|---|---|
+| `DB_URL` | `jdbc:mysql://localhost:3306/galibu?...` |
+| `DB_USER` / `DB_PASSWORD` | Usuario y clave MySQL (`DB_PASSWORD` obligatoria) |
+| `JWT_SECRET` | Firma JWT, mínimo 256 bits |
+| `GOOGLE_CLIENT_IDS` | IDs de cliente OAuth separados por coma |
+| `MONITOR_USER` / `MONITOR_PASSWORD` | Acceso al monitor (`/monitor`) |
+| `BOLD_ENABLED`, `BOLD_API_KEY`, `BOLD_SECRET_KEY`, `BOLD_API_URL`, `BOLD_CALLBACK_URL`, `BOLD_TEST_MODE` | Pasarela Bold |
+| `RESEND_API_KEY`, `RESEND_FROM` | Correo de recuperación de contraseña |
+| `SESSION_COOKIE_SECURE` | `true` detrás de HTTPS |
+| `ACCOUNT_DELETION_GRACE_DAYS`, `ACCOUNT_PURGE_CRON` | Purga diferida de cuentas eliminadas |
 
-| Variable | Default | Descripción |
-|---|---|---|
-| `DB_USER` | `galibu` | Usuario MySQL |
-| `DB_PASSWORD` | `<set-securely>` | Clave MySQL |
-| `JWT_SECRET` | clave de dev | **Mínimo 256 bits. Cambiar en producción** |
-| `GOOGLE_CLIENT_IDS` | client ID Android | IDs de cliente OAuth separados por coma |
-| `PORT` | `8080` | No cableado aún (usar `-Dserver.port=...` si se necesita) |
+`application.yml` importa opcionalmente `application-local.yml` (llaves locales
+de Bold) y no contiene secretos reales. `application-local.yml` no se versiona.
 
-Crear la base una vez (XAMPP, root sin clave por defecto):
+## Base de datos y migraciones
 
-```sql
-CREATE DATABASE IF NOT EXISTS galibu CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'galibu'@'localhost' IDENTIFIED BY '<set-securely>';
-GRANT ALL PRIVILEGES ON galibu.* TO 'galibu'@'localhost';
-FLUSH PRIVILEGES;
-```
+Flyway ejecuta `src/main/resources/db/migration` al arrancar. Esquema actual
+hasta `V35__support_suggestion_kind.sql`; incluye:
 
-## Correr
+- `V1`–`V8`: usuarios, jobs, categorías, calificaciones, geo, precio sugerido, origen.
+- `V9`–`V22`: billetera, Bold, fotos, chat, recuperación de contraseña, suscripciones.
+- `V23`–`V31`: métricas/alertas, configuración y auditoría, **`V25` elimina `bids`**,
+  postulaciones (`parent_job_id`), fotos `LONGTEXT`, **`V28` código de verificación**,
+  soporte, seguridad/revocación.
+- `V32`–`V35`: eliminación de cuenta, rotación de refresh tokens, bloqueos/ajuste de
+  precios y tipo de sugerencia de soporte.
 
-```bat
-cd Galibu-BE
-.\gradlew.bat bootRun
-```
+No existen tablas ni flujos de ofertas/contraofertas (`bids` fue eliminada). Los
+campos `counter_offer_*` / `final_price` de `jobs` son residuales y no se usan.
 
-La app escucha en `http://localhost:8080`. Flyway ejecuta las migraciones
-(`V1__init.sql`: `users`, `jobs`, `bids`, `devices`, `departments`, `municipalities`;
-`V2__bid_id_length.sql`; `V3__categories.sql`) al arrancar.
+## Flujo de solicitudes (resumen)
 
-## Endpoints F0
+- **Publicada/indirecta:** el cliente crea `OPEN`; cada profesional se postula
+  con `POST /api/jobs/{id}/apply` (hijo `app_*` en `NEGOTIATING`). Precio y
+  detalles se acuerdan **por chat**. El cliente acepta una postulación con
+  `POST /api/jobs/{id}/client-accept` (hijo `ACCEPTED`, padre `ASSIGNED` con el
+  profesional elegido, hermanas `CANCELLED`).
+- **Directa:** el cliente crea con `professionalId` (`NEGOTIATING`). El
+  profesional acepta con `POST /api/jobs/{id}/professional-accept` (`ACCEPTED`).
+- **Inicio:** `POST /api/jobs/{id}/start` con el código de 6 dígitos del cliente
+  (`IN_PROGRESS`). El código solo se expone al cliente con profesional asignado
+  y contratación `ACCEPTED`/`ASSIGNED`; es de un solo uso y se consume al iniciar
+  (hijo y padre).
+- **Fin:** `POST /api/jobs/{id}/finish` (`COMPLETED`, padre `CLOSED`), con
+  calificación opcional. Calificaciones recíprocas independientes con
+  `POST /api/jobs/{id}/ratings`.
+- Las transiciones mutadoras usan bloqueo pesimista (`findByIdForUpdate`) para
+  evitar dobles aceptaciones, postulaciones duplicadas, doble uso del código y
+  promedios de calificación perdidos por concurrencia.
 
-```bash
-# Registro
-curl -X POST localhost:8080/api/auth/register -H "Content-Type: application/json" -d "{\"name\":\"Prueba\",\"email\":\"prueba@test.com\",\"password\":\"secreto123\",\"role\":\"CLIENT\"}"
+## Endpoints principales
 
-# Login
-curl -X POST localhost:8080/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"prueba@test.com\",\"password\":\"secreto123\"}"
-
-# Google (idToken del SDK)
-curl -X POST localhost:8080/api/auth/google -H "Content-Type: application/json" -d "{\"idToken\":\"...\",\"role\":\"PROFESSIONAL\"}"
-
-# Refresh
-curl -X POST localhost:8080/api/auth/refresh -H "Content-Type: application/json" -d "{\"refreshToken\":\"...\"}"
-
-# Geo (públicos)
-curl localhost:8080/api/geo/departments
-curl localhost:8080/api/geo/departments/1/municipalities
-
-# Health
-curl localhost:8080/actuator/health
-```
-
-Uso con token: `Authorization: Bearer <accessToken>`.
-
-## Endpoints F1 (requieren JWT salvo geo/auth)
+Autenticación (`/api/auth`): `POST /register`, `/login`, `/google`,
+`/reactivate`, `/reactivate-google`, `/logout`, `/refresh`, `/forgot-password`,
+`/reset-password`.
 
 Jobs (`/api/jobs`):
 
 ```bash
-H="Authorization: Bearer <TOKEN>"
-curl localhost:8080/api/jobs/open -H "$H"                                  # marketplace OPEN
-curl "localhost:8080/api/jobs?clientId=<uid>" -H "$H"                       # mis solicitudes
-curl "localhost:8080/api/jobs?professionalId=<uid>" -H "$H"                 # mis trabajos
-curl localhost:8080/api/jobs/<id> -H "$H"                                   # detalle (OPEN o NEGOTIATING sin asignar son públicos)
-curl -X POST localhost:8080/api/jobs -H "$H" -H "Content-Type: application/json" -d "{\"title\":\"Fuga\",\"category\":\"Plomería\",\"budgetMin\":50000,\"suggestedPrice\":45000}"
-curl -X PATCH localhost:8080/api/jobs/<id>/cancel -H "$H"                   # cancelado suave (participante)
-curl -X DELETE localhost:8080/api/jobs/<id> -H "$H"                         # borrado duro (cliente; cascada a bids)
-curl -X POST localhost:8080/api/jobs/<id>/counter -H "$H" -H "Content-Type: application/json" -d "{\"amount\":40000}"
-curl -X POST localhost:8080/api/jobs/<id>/accept-direct -H "$H"             # pro asignado
-curl -X POST localhost:8080/api/jobs/<id>/reject-direct -H "$H"             # pro asignado
-curl -X POST localhost:8080/api/jobs/<id>/start -H "$H"                     # pro asignado: ACCEPTED -> IN_PROGRESS
-curl -X POST localhost:8080/api/jobs/<id>/finish -H "$H" -H "Content-Type: application/json" -d "{\"stars\":5,\"comment\":\"Buen cliente\"}"   # pro asignado: IN_PROGRESS -> COMPLETED + califica al cliente (stars obligatorio)
+GET    /api/jobs/open                          # marketplace OPEN
+GET    /api/jobs?clientId=...&professionalId=...
+GET    /api/jobs/{id}
+POST   /api/jobs                               # crear solicitud / consulta directa
+PATCH  /api/jobs/{id}/cancel                   # cancelar (participante)
+DELETE /api/jobs/{id}                          # borrar solicitud sin postulaciones
+POST   /api/jobs/{id}/accept                   # compat: equivale a apply
+POST   /api/jobs/{id}/apply                    # profesional se postula
+POST   /api/jobs/{id}/client-accept            # cliente acepta postulación
+POST   /api/jobs/{id}/professional-accept      # profesional acepta consulta directa
+POST   /api/jobs/{id}/reject                   # cliente rechaza postulación
+POST   /api/jobs/{id}/start                    # { verificationCode }
+POST   /api/jobs/{id}/finish                   # { stars?, comment? }
 ```
 
-Bids:
+Otros grupos:
+
+- `/api/jobs/{id}/ratings` (POST, GET), `/api/users/{id}/ratings` (GET)
+- `/api/jobs/{id}/chats` (GET, POST), `/api/jobs/{id}/chats/read`,
+  `/api/chats/unread`, `/api/jobs/{id}/typing`
+- `/api/users/me`, `/api/users/professionals`, `/api/users/{id}`
+- `/api/geo/*`, `/api/storage/upload`, `/api/storage/upload-multiple`
+- `/api/devices/token`, `/api/presence/*`, `/api/sync/state`,
+  `/api/subscription/*`, `/api/wallet/bold/*`, `/api/support/*`
+- `/api/config/public`, `/api/monitor/*` (monitor y admin), `/actuator/health`
+
+## Desarrollo y pruebas
 
 ```bash
-curl localhost:8080/api/jobs/<id>/bids -H "$H"                              # cliente ve todas; pro solo las suyas
-curl -X POST localhost:8080/api/jobs/<id>/bids -H "$H" -H "Content-Type: application/json" -d "{\"amount\":45000,\"comment\":\"Voy hoy\",\"durationHours\":2}"
-curl -X POST localhost:8080/api/bids/<bidId>/counter -H "$H" -H "Content-Type: application/json" -d "{\"amount\":40000}"
-curl -X POST localhost:8080/api/bids/<bidId>/reject -H "$H"                 # cliente
-curl -X POST localhost:8080/api/bids/<bidId>/accept -H "$H"                 # cliente (cualquiera) o pro (solo su oferta contraofertada por el cliente; asigna + rechaza resto)
+./gradlew test --console=plain
+./gradlew bootRun
 ```
 
-Users:
+Tests: JUnit 5 + Mockito (JobService, RatingService, etc.). El backend escucha
+en `http://localhost:8080`; en producción va detrás de Caddy con HTTPS en OCI
+VM + Podman (`/home/opc/galibu-backend`, `scripts/deploy.sh`). El deploy se
+dispara con el workflow `deploy-oci.yml` al hacer push a `main`.
 
-```bash
-curl localhost:8080/api/users/me -H "$H"
-curl -X PATCH localhost:8080/api/users/me -H "$H" -H "Content-Type: application/json" -d "{\"phone\":\"300\",\"municipality\":\"Rionegro\"}"
-curl localhost:8080/api/users/professionals -H "$H"
-curl localhost:8080/api/users/<id> -H "$H"
-curl -X POST localhost:8080/api/users/me/roles -H "$H" -H "Content-Type: application/json" -d "{\"role\":\"PROFESSIONAL\"}"
-curl -X PATCH localhost:8080/api/users/me/password -H "$H" -H "Content-Type: application/json" -d "{\"currentPassword\":\"...\",\"newPassword\":\"...\"}"
-curl -X DELETE localhost:8080/api/users/me -H "$H"   # 409 si tiene solicitudes
-```
+## Relacionados
 
-Ratings (`stars` 1-5, una por usuario y solicitud, solo en IN_PROGRESS/COMPLETED):
-
-```bash
-curl -X POST localhost:8080/api/jobs/<id>/ratings -H "$H" -H "Content-Type: application/json" -d "{\"stars\":5,\"comment\":\"Excelente\"}"
-curl localhost:8080/api/jobs/<id>/ratings -H "$H"                # participantes
-curl localhost:8080/api/users/<id>/ratings -H "$H"                # recibidas por un usuario
-```
-
-Geo extra: `GET /api/geo/tree`, `GET /api/geo/categories`, `POST /api/geo/categories`.
-Bids extra: `GET /api/bids/mine`.
-Jobs: `POST /api/jobs` acepta `id` opcional (formato `^[A-Za-z0-9_-]{1,64}$`) y `professionalId` opcional (crea NEGOTIATING para contratación directa). Rechaza con 409 si el cliente ya tiene una solicitud activa con igual categoría y ubicación (departamento + municipio + dirección, insensible a mayúsculas); otra dirección u otra categoría sí se permite. Las cerradas (COMPLETED/CANCELLED) no bloquean.
-
-Reglas aplicadas en servidor: una sola oferta por (job, profesional) con id
-estable `bid_<job>_<uid>`; aceptar/rechazar/cancelar/eliminar solo con rol y
-estado válidos (`403` ajeno, `404` inexistente, `409` estado inválido).
-
-## Estructura
-
-- `config/` seguridad HTTP + BCrypt
-- `security/` JWT (access 60 min + refresh 30 días)
-- `auth/` registro, login, Google, refresh
-- `users|jobs|bids|devices/` entidades + repositorios (los IDs string de Firestore se conservan como PK)
-- `geo/` departamentos y municipios
-
-## Notas F0
-
-- Los usuarios de correo existentes en Firebase Auth deberán restablecer su
-  contraseña una vez (los hashes scrypt no son migrables); los de Google no
-  sienten el cambio (match por email).
-- `departments`/`municipalities` se pueblan en la migración F4 desde Firestore.
-- Push (FCM), storage y migración de datos llegan en F3/F4.
-
-## Firebase (lo que queda)
-
-`firestore.rules`, `firestore.indexes.json`, `storage.rules`, `firebase.json` y
-`.firebaserc` viven aquí (alcance backend/infra). Desplegar reglas/índices desde
-esta carpeta:
-
-```bat
-firebase deploy --only firestore:rules
-firebase deploy --only firestore:indexes
-firebase deploy --only storage
-```
-
-**Firestore `deny-all`.** Backend + Room son autoritativos.
-
-**Firebase Storage `deny-all`.** Las imágenes no se suben ni se leen sin reglas
-especiales desde clientes Firebase. Toda subida autenticada pasa por
-`POST /api/storage/upload`, con `kind=profile|work|chat`, imagen `JPEG/PNG/WebP`,
-máximo `10 MB`, contenido verificado server-side, paths seguros y `Content-Type`
-real. Chat verifica `jobId`, participación y que la imagen pertenezca a esa
-conversación. Firebase Admin sube server-side y devuelve una URL por objeto con
-token de descarga aleatorio; no hay listing público. `firebaseStorageDownloadTokens`
-sólo lo crea `FirebaseStorageService`. **Quien posea una URL con token puede
-descargar ese objeto**; no recibir URLs implica no acceso por listing/rules, pero
-una vez compartida la URL permanece válida hasta revocar el token.
-
-Variables de producción:
-
-```text
-FIREBASE_SERVICE_ACCOUNT_JSON=<service-account-json>
-FIREBASE_STORAGE_BUCKET=<bucket-name>
-FIREBASE_PROJECT_ID=<project-id-optional>
-```
-
-Alcance actual: Storage (fotos perfil/trabajo/chat/solicitud) + FCM
-(backend-issued push); recuperación de contraseña usa Firebase Auth. No usar
-`base64`, `content://`, `file://`, `http` originales ni imágenes de relleno.
+- Frontend Bues App: repo `galibu-frontend` (`:client-app`, `:professional-app`, `:core`).
+- Documento de arquitectura, diagramas y pendientes:
+  `galibu-frontend/docs/refactor/arquitectura-y-flujos.md`.
+- Mockups de referencia: `galibu-frontend/docs/mockups/index.html`.

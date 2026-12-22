@@ -3,6 +3,8 @@ package com.galibu.backend.ratings;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -64,9 +67,9 @@ class RatingServiceTest {
 
     @Test
     void rateSavesAndUpdatesAverage() {
-        when(jobs.findById("job-1")).thenReturn(Optional.of(job("IN_PROGRESS")));
+        when(jobs.findByIdForUpdate("job-1")).thenReturn(Optional.of(job("IN_PROGRESS")));
         when(ratings.existsByJobIdAndRaterId("job-1", "client-1")).thenReturn(false);
-        when(users.findById("pro-1")).thenReturn(Optional.of(user("pro-1")));
+        when(users.findByIdForUpdate("pro-1")).thenReturn(Optional.of(user("pro-1")));
         when(ratings.save(any(Rating.class))).thenAnswer(i -> i.getArgument(0));
         Rating previous = new Rating();
         previous.setStars(4);
@@ -82,13 +85,40 @@ class RatingServiceTest {
     }
 
     @Test
+    void rateLocksJobAndRatedUserBeforeSavingToSerializeConcurrentAverages() {
+        when(jobs.findByIdForUpdate("job-1")).thenReturn(Optional.of(job("IN_PROGRESS")));
+        when(ratings.existsByJobIdAndRaterId("job-1", "client-1")).thenReturn(false);
+        when(users.findByIdForUpdate("pro-1")).thenReturn(Optional.of(user("pro-1")));
+        when(ratings.save(any(Rating.class))).thenAnswer(i -> i.getArgument(0));
+        Rating previous = new Rating();
+        previous.setStars(3);
+        Rating current = new Rating();
+        current.setStars(5);
+        when(ratings.findByRatedIdOrderByCreatedAtDesc("pro-1")).thenReturn(List.of(current, previous));
+        when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.rate("client-1", "job-1", new CreateRatingRequest(5, "Bien"));
+
+        // El lock del calificado se toma antes de guardar/leer calificaciones:
+        // sin él dos calificaciones concurrentes pierden el promedio.
+        InOrder order = inOrder(jobs, users, ratings);
+        order.verify(jobs).findByIdForUpdate("job-1");
+        order.verify(users).findByIdForUpdate("pro-1");
+        order.verify(ratings).save(any(Rating.class));
+        order.verify(ratings).findByRatedIdOrderByCreatedAtDesc("pro-1");
+        verify(jobs, never()).findById("job-1");
+        verify(users, never()).findById("pro-1");
+        assertEquals(4.0f, users.findByIdForUpdate("pro-1").orElseThrow().getRating());
+    }
+
+    @Test
     void rateGuardsStateParticipantAndDuplicate() {
-        when(jobs.findById("job-1")).thenReturn(Optional.of(job("OPEN")));
+        when(jobs.findByIdForUpdate("job-1")).thenReturn(Optional.of(job("OPEN")));
         ResponseStatusException badState = assertThrows(ResponseStatusException.class,
             () -> service.rate("client-1", "job-1", new CreateRatingRequest(5, null)));
         assertEquals(HttpStatus.CONFLICT, badState.getStatusCode());
 
-        when(jobs.findById("job-1")).thenReturn(Optional.of(job("COMPLETED")));
+        when(jobs.findByIdForUpdate("job-1")).thenReturn(Optional.of(job("COMPLETED")));
         ResponseStatusException forbidden = assertThrows(ResponseStatusException.class,
             () -> service.rate("other", "job-1", new CreateRatingRequest(5, null)));
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());

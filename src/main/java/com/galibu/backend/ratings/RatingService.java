@@ -31,7 +31,9 @@ public class RatingService {
 
     @Transactional
     public RatingDto rate(String uid, String jobId, CreateRatingRequest req) {
-        Job job = jobs.findById(jobId).orElseThrow(() ->
+        // Lock pesimista de la solicitud: serializa calificaciones concurrentes
+        // del mismo job (cliente y profesional) y el chequeo de duplicados.
+        Job job = jobs.findByIdForUpdate(jobId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitud no existe"));
         if (!"IN_PROGRESS".equals(job.getStatus()) && !"COMPLETED".equals(job.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo se puede calificar un servicio en curso o finalizado");
@@ -54,7 +56,10 @@ public class RatingService {
         if (ratings.existsByJobIdAndRaterId(jobId, uid)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya calificaste este servicio");
         }
-        User rated = users.findById(ratedId).orElseThrow(() ->
+        // Lock del calificado ANTES de leer sus calificaciones: sin esto dos
+        // calificaciones concurrentes podrían calcular el promedio con datos
+        // viejos y pisarse (lost update).
+        User lockedRated = users.findByIdForUpdate(ratedId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no existe"));
 
         Rating rating = new Rating();
@@ -77,10 +82,8 @@ public class RatingService {
         jobs.save(job);
 
         // Promedio del calificado con todas sus calificaciones recibidas.
-        // Lock pesimista: serializa recomputos concurrentes del mismo usuario.
         List<Rating> received = ratings.findByRatedIdOrderByCreatedAtDesc(ratedId);
         double avg = received.stream().mapToInt(Rating::getStars).average().orElse(req.getStars());
-        User lockedRated = users.findByIdForUpdate(ratedId).orElse(rated);
         lockedRated.setRating((float) avg);
         users.save(lockedRated);
 
