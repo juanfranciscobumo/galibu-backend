@@ -707,6 +707,39 @@ class JobServiceTest {
     }
 
     @Test
+    void cancelParentCancelsAllActiveChildApplicationsIncludingInProgress() {
+        Job parent = job("parent");
+        parent.setStatus("ASSIGNED");
+        parent.setClientId("client-1");
+        parent.setProfessionalId("pro-1");
+        Job negotiating = job("app_1");
+        negotiating.setParentJobId("parent");
+        negotiating.setStatus("NEGOTIATING");
+        negotiating.setProfessionalId("pro-2");
+        Job inProgress = job("app_2");
+        inProgress.setParentJobId("parent");
+        inProgress.setStatus("IN_PROGRESS");
+        inProgress.setProfessionalId("pro-1");
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(negotiating));
+        when(jobs.findByIdForUpdate("app_2")).thenReturn(Optional.of(inProgress));
+        when(jobs.findByParentJobIdOrderByCreatedAtDesc("parent"))
+            .thenReturn(List.of(negotiating, inProgress));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+        when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));
+
+        service.cancel("client-1", "parent", "ya no la necesito");
+
+        // Regla confirmada: cancelar la solicitud padre cierra todas sus hijas,
+        // incluidas las que ya estaban en curso.
+        assertEquals("CANCELLED", parent.getStatus());
+        assertEquals("CANCELLED", negotiating.getStatus());
+        assertEquals("CANCELLED", inProgress.getStatus());
+        assertEquals("La solicitud fue cancelada", negotiating.getCompletionReview());
+        assertEquals("La solicitud fue cancelada", inProgress.getCompletionReview());
+    }
+
+    @Test
     void cancelAcceptedApplicationReopensParentAndClearsProfessional() {
         Job child = job("app_1");
         child.setParentJobId("parent");

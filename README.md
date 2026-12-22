@@ -61,6 +61,10 @@ campos `counter_offer_*` / `final_price` de `jobs` son residuales y no se usan.
 - **Fin:** `POST /api/jobs/{id}/finish` (`COMPLETED`, padre `CLOSED`), con
   calificación opcional. Calificaciones recíprocas independientes con
   `POST /api/jobs/{id}/ratings`.
+- **Cancelación:** cancelar una solicitud padre cancela todas sus postulaciones
+  hijas activas (`NEGOTIATING`, `ACCEPTED` e `IN_PROGRESS`), cierra sus chats y
+  notifica a cada profesional. Cancelar una postulación `ACCEPTED` devuelve el
+  padre a `OPEN` sin profesional asignado.
 - Las transiciones mutadoras usan bloqueo pesimista (`findByIdForUpdate`) para
   evitar dobles aceptaciones, postulaciones duplicadas, doble uso del código y
   promedios de calificación perdidos por concurrencia.
