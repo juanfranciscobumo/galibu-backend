@@ -103,7 +103,8 @@ function threadJobs(role) {
   if (!user) return [];
   const jobs = S.db.jobs.filter(job => {
     const st = String(job.status || '').toUpperCase();
-    if (st === 'COMPLETED' || st === 'COMPLETADO' || st === 'CANCELLED' || st === 'CANCELADO') return false;
+    if (st === 'COMPLETED' || st === 'COMPLETADO' || st === 'CANCELLED' || st === 'CANCELADO' ||
+        st === 'CLOSED' || st === 'CERRADO') return false;
     const mine = role === 'client' ? job.clientId === user.id : job.professionalId === user.id;
     if (!mine) return false;
     const hasThread = (job.messages || []).length > 0;
