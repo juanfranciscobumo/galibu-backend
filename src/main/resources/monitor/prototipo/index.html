@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bues App · Prototipo interactivo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="stage">
+    <aside class="demo-panel" id="demo-panel">
+      <div class="demo-brand">
+        <img src="assets/logo.png" alt="Bues App" class="demo-logo">
+        <div>
+          <h1>Bues App <span>· Prototipo</span></h1>
+          <p class="demo-version">Réplica interactiva del frontend actual · v1.0.264</p>
+        </div>
+      </div>
+      <p class="demo-copy">
+        Sin backend real: los datos viven en tu navegador. Inicia sesión con una de las
+        cuentas demo o explora los flujos de cliente y profesional.
+      </p>
+
+      <div class="demo-section">
+        <h2>Cuentas demo</h2>
+        <div class="demo-account">
+          <div class="demo-account-info">
+            <strong>Clienta · Laura Gómez</strong>
+            <code>laura@bues.app</code>
+            <code>123456</code>
+          </div>
+          <button class="demo-btn demo-btn-blue" data-demo-action="login-client">Entrar como clienta</button>
+        </div>
+        <div class="demo-account">
+          <div class="demo-account-info">
+            <strong>Profesional · Andrés Ramírez</strong>
+            <code>andres@bues.app</code>
+            <code>123456</code>
+          </div>
+          <button class="demo-btn demo-btn-green" data-demo-action="login-pro">Entrar como profesional</button>
+        </div>
+        <p class="demo-hint">Las credenciales también funcionan escritas en el login.</p>
+      </div>
+
+      <div class="demo-section">
+        <h2>Flujos sugeridos</h2>
+        <ul class="demo-list">
+          <li><b>Clienta:</b> revisa la postulación de Carlos en “Arreglo de fuga en la cocina”, contrata y observa el estado asignado con su código de verificación.</li>
+          <li><b>Clienta:</b> abre “Profesionales”, contacta a un profesional o solicita un servicio directo.</li>
+          <li><b>Profesional:</b> abre la consulta directa de Laura, acéptala, inicia el servicio con el código <code>731204</code> y finaliza para calificar a Laura.</li>
+          <li><b>Profesional:</b> califica a Camila Duarte en “Destape de sifón en el baño”, que quedó pendiente por calificar.</li>
+        </ul>
+      </div>
+
+      <button class="demo-btn demo-btn-outline" data-demo-action="reset">Reiniciar demo</button>
+      <p class="demo-foot">Bues App · Prototipo local sin conexión</p>
+    </aside>
+
+    <section class="device" aria-label="Bues App">
+      <div class="device-screen">
+        <div class="statusbar" aria-hidden="true">
+          <span class="statusbar-time">9:41</span>
+          <span class="statusbar-icons">
+            <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+            <svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1 3.6a9.4 9.4 0 0 1 13 0"/><path d="M3.4 6.2a6 6 0 0 1 8.2 0"/><path d="M5.8 8.7a2.6 2.6 0 0 1 3.4 0"/><circle cx="7.5" cy="10.2" r=".8" fill="currentColor" stroke="none"/></svg>
+            <svg width="24" height="11" viewBox="0 0 24 11" fill="none"><rect x="0.6" y="0.6" width="20" height="9.8" rx="2.6" stroke="currentColor" stroke-width="1.2"/><rect x="2.2" y="2.2" width="16.8" height="6.6" rx="1.4" fill="currentColor"/><path d="M22 3.8v3.4a1.7 1.7 0 0 0 0-3.4z" fill="currentColor"/></svg>
+          </span>
+        </div>
+        <div id="screen" class="screen"></div>
+        <div id="overlay" class="overlay-layer"></div>
+        <div id="toast" class="toast-layer" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="data.js"></script>
+  <script src="ui.js"></script>
+  <script src="screens-auth.js"></script>
+  <script src="screens-client.js"></script>
+  <script src="screens-pro.js"></script>
+  <script src="screens-shared.js"></script>
+  <script src="overlays.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

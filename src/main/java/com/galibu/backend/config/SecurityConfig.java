@@ -65,7 +65,8 @@ public class SecurityConfig {
             .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
             .headers(headers -> headers
                 .contentTypeOptions(Customizer.withDefaults())
-                .frameOptions(frame -> frame.deny())
+                // El monitor incrusta el prototipo (/monitor/prototipo/) en un iframe del mismo origen.
+                .frameOptions(frame -> frame.sameOrigin())
                 .referrerPolicy(referrer -> referrer.policy(
                     ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                 .permissionsPolicyHeader(permissions -> permissions.policy(
@@ -77,7 +78,7 @@ public class SecurityConfig {
                     "img-src 'self' data: https:; " +
                     "connect-src 'self'; " +
                     "form-action 'self'; " +
-                    "frame-ancestors 'none'; " +
+                    "frame-ancestors 'self'; " +
                     "base-uri 'none'"))
                 .httpStrictTransportSecurity(hsts -> hsts
                     .includeSubDomains(true)

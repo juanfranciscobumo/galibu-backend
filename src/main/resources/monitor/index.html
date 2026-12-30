@@ -518,6 +518,7 @@
       </div>
     </div>
     <button type="button" class="tab-btn" data-tab="support" id="supportTabBtn">Soporte <span class="support-badge" id="supportTabBadge" style="display:none">0</span></button>
+    <button type="button" class="tab-btn" data-tab="prototype">Prototipo</button>
   </nav>
 
   <div id="panel-overview" class="tab-panel active">
@@ -971,6 +972,17 @@
           </form>
         </div>
       </article>
+    </section>
+  </div>
+
+  <div id="panel-prototype" class="tab-panel">
+    <section class="card" style="padding:0;overflow:hidden">
+      <header style="padding:14px 16px 10px;margin:0;border-bottom:1px solid var(--border)">
+        <h2>Prototipo interactivo de Bues App</h2>
+        <span class="muted tiny">Réplica del frontend actual · <a href="/monitor/prototipo/index.html" target="_blank" rel="noopener" style="color:#93C5FD">Abrir en pestaña nueva</a></span>
+      </header>
+      <iframe src="/monitor/prototipo/index.html" title="Prototipo interactivo de Bues App"
+        style="display:block;width:100%;height:calc(100vh - 210px);min-height:640px;border:0;background:#EEF4FF"></iframe>
     </section>
   </div>
 
@@ -3143,7 +3155,8 @@
     'gestion-profile': ['profile'],
     'gestion-config': ['config'],
     'gestion-tests': ['tests'],
-    support: ['support']
+    support: ['support'],
+    prototype: ['prototype']
   };
   var OVERVIEW_SECTIONS = {
     'apis-overview': 'api',
