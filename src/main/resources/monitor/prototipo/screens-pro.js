@@ -158,9 +158,9 @@ function renderProInicio() {
       <div class="pro-hero">
         <div class="pro-greeting-row">
           <div class="grow">
-            <div class="row" style="gap:10px;flex-wrap:wrap">
-              <span style="font-size:22px;font-weight:700;color:var(--dark)">¡Hola, ${esc(firstName)}!</span>
-              <span class="chip" style="padding:6px 12px;font-size:14px;font-weight:600;gap:6px;background:rgba(22,163,74,.12);color:var(--green)">${icon('briefcase', 16, 2)}Profesional</span>
+            <div class="row" style="gap:8px;flex-wrap:nowrap;min-width:0">
+              <span style="font-size:18px;font-weight:700;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">¡Hola, ${esc(firstName)}!</span>
+              <span class="chip" style="padding:4px 10px;font-size:12.5px;font-weight:600;gap:5px;flex-shrink:0;background:rgba(22,163,74,.11);color:var(--green)">${icon('briefcase', 14, 2)}Profesional</span>
             </div>
             <h1 class="pro-greeting" style="margin-top:6px">Solicitudes</h1>
             <p class="pro-sub">Gestiona las solicitudes de servicio<br>de tus clientes.</p>
