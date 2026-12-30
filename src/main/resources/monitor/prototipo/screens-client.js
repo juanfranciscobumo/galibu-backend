@@ -112,9 +112,9 @@ function renderClientInicio() {
       <div class="header" style="padding-top:12px">
         <div class="row-top" style="gap:10px">
           <div class="grow">
-            <div class="row" style="gap:8px">
-              <span style="font-size:16px;font-weight:600;color:var(--gray)">¡Hola, ${esc(firstName)}!</span>
-              <span class="chip chip-blue" style="padding:3px 10px;font-size:11.5px">Clientes</span>
+            <div class="row" style="gap:10px;flex-wrap:wrap">
+              <span style="font-size:22px;font-weight:700;color:var(--dark)">¡Hola, ${esc(firstName)}!</span>
+              <span class="chip" style="padding:6px 12px;font-size:14px;font-weight:600;gap:6px;background:rgba(0,102,255,.10);color:var(--blue)">${icon('person', 16, 2)}Cliente</span>
             </div>
             <h1 style="margin-top:6px;font-size:24px">Solicitudes</h1>
             <p class="sub">Gestiona tus solicitudes</p>
