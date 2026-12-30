@@ -35,6 +35,7 @@ public class AppConfigService {
         new DefaultEntry("feature.alerts", "true", "BOOLEAN", "Habilita la pestaña Alertas en el monitor."),
         new DefaultEntry("feature.cohorts", "true", "BOOLEAN", "Muestra las cohortes de registro en Estadísticas."),
         new DefaultEntry("feature.coachmarks", "true", "BOOLEAN", "Muestra los coachmarks (pistas) en la app la primera vez que se visita cada pantalla."),
+        new DefaultEntry("feature.allowScreenshots", "true", "BOOLEAN", "Permite capturas de pantalla en la app. Si se desactiva, las capturas quedan bloqueadas."),
         new DefaultEntry("app.version", "1.0.0", "STRING", "Versión mostrada en el footer del monitor."),
         new DefaultEntry("app.slogan", "Servicios que conectan, soluciones que llegan.", "STRING", "Slogan mostrado en el monitor."),
         new DefaultEntry("app.maintenanceMode", "false", "BOOLEAN", "Modo mantenimiento: muestra aviso en el monitor."),

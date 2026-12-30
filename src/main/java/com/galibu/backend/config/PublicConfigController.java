@@ -18,7 +18,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicConfigController {
 
     /** Claves visibles para cualquier cliente; el resto de app_config es interno. */
-    private static final List<String> PUBLIC_KEYS = List.of("feature.coachmarks");
+    private static final List<String> PUBLIC_KEYS = List.of(
+        "feature.allowScreenshots",
+        "feature.coachmarks");
 
     private final AppConfigService config;
 

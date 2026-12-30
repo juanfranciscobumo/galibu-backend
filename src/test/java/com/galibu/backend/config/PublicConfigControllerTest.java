@@ -17,10 +17,12 @@ class PublicConfigControllerTest {
     private final PublicConfigController controller = new PublicConfigController(config);
 
     @Test
-    void exposesCoachmarksFlag() {
+    void exposesCoachmarksAndScreenshotFlags() {
+        when(config.getString("feature.allowScreenshots", "true")).thenReturn("false");
         when(config.getString("feature.coachmarks", "true")).thenReturn("false");
 
         assertThat(controller.publicConfig()).containsExactly(
+            java.util.Map.entry("feature.allowScreenshots", "false"),
             java.util.Map.entry("feature.coachmarks", "false"));
     }
 
@@ -31,6 +33,7 @@ class PublicConfigControllerTest {
         controller.publicConfig();
 
         verify(config).getString("feature.coachmarks", "true");
+        verify(config).getString("feature.allowScreenshots", "true");
         verify(config, never()).getString(eq("subscription.monthlyPrice"), anyString());
         verify(config, never()).getString(eq("alert.errorRate.critical"), anyString());
     }
