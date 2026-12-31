@@ -331,6 +331,8 @@ function renderClientJobDetail() {
         const aAvg = aPro ? avgRating(aPro.id) : 0;
         const aLoc = aPro ? [aPro.municipality, aPro.department].filter(Boolean).join(', ') : '';
         const unread = app.unreadForClient || 0;
+        const appStatus = String(app.status || '').toUpperCase();
+        const canHireReject = appStatus === 'NEGOTIATING' || appStatus === 'NEGOCIANDO';
         const applicantProId = (aPro && aPro.id) || String(app.professionalId || '').trim();
         const openAttr = applicantProId
           ? `data-action="open-pro-from-job" data-pro="${esc(applicantProId)}" data-job="${esc(job.id)}" style="cursor:pointer;margin-bottom:12px" role="button" tabindex="0"`
@@ -352,6 +354,9 @@ function renderClientJobDetail() {
               ${icon('chat', 17)} Chat con el profesional
               ${unread > 0 ? `<span class="conv-unread" style="background:var(--red);border:1.5px solid #fff;min-width:18px;height:18px;font-size:9px">${unread > 9 ? '9+' : unread}</span>` : ''}
             </button>
+            ${canHireReject ? `
+            <button class="btn btn-green" style="margin-top:8px" data-action="ask-hire" data-job="${esc(app.id)}">${icon('check', 18)} Contratar profesional</button>
+            <button class="btn btn-danger-outline" style="margin-top:8px" data-action="ask-reject-pro" data-job="${esc(app.id)}">Rechazar profesional</button>` : ''}
           </div>`;
       }).join('') : `
         <div class="card" style="padding:18px;text-align:center">
