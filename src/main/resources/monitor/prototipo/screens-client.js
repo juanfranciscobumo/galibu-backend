@@ -61,7 +61,14 @@ function clientHomeCard(job) {
   const priceText = cardPrice ? 'Presupuesto de referencia: $' + fmtUS(cardPrice) + ' COP' : 'Precio a convenir';
   const address = (job.address || '').trim() || [job.municipality, job.department].filter(Boolean).join(', ');
   const unread = (job.unreadForClient || 0) + apps.reduce((s, a) => s + (a.unreadForClient || 0), 0);
-  const peer = job.professionalId ? getUser(job.professionalId) : null;
+  // En una oferta publicada mostrar al profesional que se postuló (el más
+  // reciente si hay varios); sin postulaciones se conserva la foto del cliente.
+  const latestApp = apps.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null;
+  const applicant = latestApp && latestApp.professionalId ? getUser(latestApp.professionalId) : null;
+  const applicantFallback = latestApp && latestApp.professionalName
+    ? { name: latestApp.professionalName, photo: null }
+    : null;
+  const peer = job.professionalId ? getUser(job.professionalId) : (applicant || applicantFallback);
   return `
     <button class="req-card" data-action="open-job" data-job="${esc(job.id)}">
       <div class="req-top">
