@@ -320,8 +320,12 @@ function renderClientJobDetail() {
         const aAvg = aPro ? avgRating(aPro.id) : 0;
         const aLoc = aPro ? [aPro.municipality, aPro.department].filter(Boolean).join(', ') : '';
         const unread = app.unreadForClient || 0;
+        const applicantProId = (aPro && aPro.id) || String(app.professionalId || '').trim();
+        const openAttr = applicantProId
+          ? `data-action="open-pro-from-job" data-pro="${esc(applicantProId)}" data-job="${esc(job.id)}" style="cursor:pointer;margin-bottom:12px" role="button" tabindex="0"`
+          : 'style="cursor:default;margin-bottom:12px"';
         return `
-          <div class="person-card" style="cursor:default;margin-bottom:12px">
+          <div class="person-card" ${openAttr}>
             <div style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:10px;background:rgba(22,163,74,.14);color:var(--green);font-size:11px;font-weight:800;margin-bottom:10px">${icon('check', 12, 2.6)} Postulado</div>
             <div class="person-head">
               ${avatarHtml(aPro || aName, 48, 'avatar-ring')}

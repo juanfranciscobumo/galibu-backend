@@ -597,6 +597,12 @@ function handleAction(action, el) {
       navigate('main', { tab: 'perfil' });
       return;
     case 'back-to-pros':
+      // Si el detalle se abrió desde un profesional postulado en una
+      // solicitud, volver regresa a esa solicitud.
+      if (S.params && S.params.fromJobId) {
+        navigate('jobDetail', { params: { jobId: S.params.fromJobId } });
+        return;
+      }
       navigate('main', { tab: 'profesionales' });
       return;
     case 'back-to-inicio':
@@ -615,6 +621,9 @@ function handleAction(action, el) {
       return;
     case 'open-pro':
       navigate('proDetail', { params: { proId: ds.pro } });
+      return;
+    case 'open-pro-from-job':
+      navigate('proDetail', { params: { proId: ds.pro, fromJobId: ds.job } });
       return;
     case 'open-pro-filter':
       openOverlay({ type: 'pro-filter' });
@@ -636,7 +645,8 @@ function handleAction(action, el) {
         String(j.id || '').startsWith('chat_') && j.clientId === user.id &&
         j.professionalId === ds.pro && !['COMPLETED', 'CANCELLED'].includes(String(j.status || '').toUpperCase()));
       const target = existing ? existing.id : directDraftJobId(ds.pro);
-      openChat(target, { back: { route: 'proDetail', tab: 'profesionales', params: { proId: ds.pro } } });
+      const backParams = Object.assign({ proId: ds.pro }, (S.params && S.params.fromJobId) ? { fromJobId: S.params.fromJobId } : {});
+      openChat(target, { back: { route: 'proDetail', tab: 'profesionales', params: backParams } });
       return;
     }
     case 'open-direct-offer':
