@@ -374,11 +374,11 @@ function renderClientJobDetail() {
 
   return `
     <div class="view" style="${canChat ? 'padding-bottom:0' : ''}">
-      <div class="view-body" style="padding:14px 16px 24px">
-        <div class="row" style="gap:6px;margin-bottom:12px">
-          <button class="btn-icon" data-action="back-to-inicio" aria-label="Volver">${icon('arrowLeft', 22)}</button>
-          <h1 style="font-size:20px;font-weight:800;color:var(--dark);margin:0">Detalle de la solicitud</h1>
-        </div>
+      <div class="row" style="gap:6px;padding:14px 16px 12px;flex-shrink:0;background:var(--bg)">
+        <button class="btn-icon" data-action="back-to-inicio" aria-label="Volver">${icon('arrowLeft', 22)}</button>
+        <h1 style="font-size:20px;font-weight:800;color:var(--dark);margin:0">Detalle de la solicitud</h1>
+      </div>
+      <div class="view-body" style="padding:0 16px 24px">
         ${proCard && pro ? `
           <button class="person-card" style="width:100%;margin-bottom:12px;text-align:left" data-action="open-pro-ratings" data-pro="${esc(pro.id)}">
             <div class="person-head">
