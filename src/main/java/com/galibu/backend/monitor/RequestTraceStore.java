@@ -101,10 +101,31 @@ public class RequestTraceStore {
 
     /** Si {@code onlyErrors} es true, solo devuelve transacciones con algún estado &gt;= 400. */
     public synchronized List<Map<String, Object>> search(String query, boolean onlyErrors, int limit) {
+        return search(query, onlyErrors, null, null, null, limit);
+    }
+
+    /**
+     * Búsqueda con filtros opcionales: texto libre, solo errores, rango de
+     * fechas (epoch ms, inclusivo) y endpoint normalizado ("GET /api/jobs/{id}"
+     * o solo la ruta). Una transacción entra si alguna de sus llamadas coincide
+     * con el endpoint y su intervalo se solapa con el rango de fechas.
+     */
+    public synchronized List<Map<String, Object>> search(
+        String query,
+        boolean onlyErrors,
+        Long from,
+        Long to,
+        String endpoint,
+        int limit
+    ) {
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        String wantedEndpoint = endpoint == null ? "" : endpoint.trim();
         List<Trace> matches = new ArrayList<>();
         for (Trace trace : traces.values()) {
-            if ((!onlyErrors || trace.hasError) && matches(trace, needle)) {
+            if ((!onlyErrors || trace.hasError)
+                && inRange(trace, from, to)
+                && (wantedEndpoint.isEmpty() || matchesEndpoint(trace, wantedEndpoint))
+                && matches(trace, needle)) {
                 matches.add(trace);
             }
         }
@@ -153,6 +174,50 @@ public class RequestTraceStore {
         out.put("calls", totalCalls);
         out.put("capacity", MAX_TRACES + MAX_ERROR_TRACES);
         return out;
+    }
+
+    /** Endpoints normalizados ("MÉTODO /ruta/{id}") presentes en las trazas en memoria. */
+    public synchronized List<String> endpoints() {
+        java.util.TreeSet<String> unique = new java.util.TreeSet<>();
+        for (Trace trace : traces.values()) {
+            for (Call call : trace.calls) {
+                if (call.path != null && !call.path.isBlank()) {
+                    String method = call.method == null ? "" : call.method.toUpperCase(Locale.ROOT) + " ";
+                    unique.add(method + RequestMetrics.normalize(call.path));
+                }
+            }
+        }
+        return new ArrayList<>(unique);
+    }
+
+    private static boolean inRange(Trace trace, Long from, Long to) {
+        if (from != null && trace.lastAt < from) {
+            return false;
+        }
+        return to == null || trace.firstAt <= to;
+    }
+
+    private boolean matchesEndpoint(Trace trace, String endpoint) {
+        String wantedMethod = null;
+        String wantedPath = endpoint;
+        int space = endpoint.indexOf(' ');
+        if (space > 0) {
+            wantedMethod = endpoint.substring(0, space).trim();
+            wantedPath = endpoint.substring(space + 1).trim();
+        }
+        String normalizedWanted = RequestMetrics.normalize(wantedPath);
+        for (Call call : trace.calls) {
+            if (call.path == null || call.path.isBlank()) {
+                continue;
+            }
+            if (wantedMethod != null && !wantedMethod.equalsIgnoreCase(call.method)) {
+                continue;
+            }
+            if (normalizedWanted.equals(RequestMetrics.normalize(call.path))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean matches(Trace trace, String needle) {

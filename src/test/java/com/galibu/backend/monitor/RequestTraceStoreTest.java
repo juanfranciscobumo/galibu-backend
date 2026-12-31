@@ -121,4 +121,42 @@ class RequestTraceStoreTest {
         assertEquals(402, ((Number) summary.get("lastStatus")).intValue());
         assertEquals(1, store.search("", true, 10).size());
     }
+
+    @Test
+    void filtersTracesByDateRangeAndNormalizedEndpoint() {
+        RequestTraceStore store = new RequestTraceStore(new ObjectMapper());
+        store.record(call("trx_a", 1_000, "GET", "/api/jobs/job_abcdef", 200, "{}"));
+        store.record(call("trx_b", 5_000, "POST", "/api/jobs/job_abcdef/professional-accept", 200, "{}"));
+        store.record(call("trx_c", 9_000, "GET", "/api/jobs/job_abcdef", 200, "{}"));
+        store.record(call("trx_c", 12_000, "GET", "/api/users/usr_abcdef", 200, "{}"));
+
+        // Rango inclusivo por solapamiento: trx_a termina en 1_012 y trx_c va de 9_000 a 12_012.
+        List<Map<String, Object>> early = store.search("", false, 500L, 2_000L, null, 10);
+        assertEquals(1, early.size());
+        assertEquals("trx_a", early.get(0).get("requestId"));
+
+        List<Map<String, Object>> late = store.search("", false, 4_000L, null, null, 10);
+        assertEquals(2, late.size());
+        assertEquals("trx_c", late.get(0).get("requestId"));
+
+        List<Map<String, Object>> onlyB = store.search("", false, 4_000L, 6_000L, null, 10);
+        assertEquals(1, onlyB.size());
+        assertEquals("trx_b", onlyB.get(0).get("requestId"));
+
+        List<Map<String, Object>> accepts = store.search(
+            "", false, null, null, "POST /api/jobs/{id}/professional-accept", 10);
+        assertEquals(1, accepts.size());
+        assertEquals("trx_b", accepts.get(0).get("requestId"));
+
+        List<Map<String, Object>> jobGets = store.search("", false, null, null, "GET /api/jobs/{id}", 10);
+        assertEquals(2, jobGets.size());
+
+        List<Map<String, Object>> pathOnly = store.search("", false, null, null, "/api/users/{id}", 10);
+        assertEquals(1, pathOnly.size());
+        assertEquals("trx_c", pathOnly.get(0).get("requestId"));
+
+        assertTrue(store.endpoints().contains("GET /api/jobs/{id}"));
+        assertTrue(store.endpoints().contains("POST /api/jobs/{id}/professional-accept"));
+        assertTrue(store.endpoints().contains("GET /api/users/{id}"));
+    }
 }

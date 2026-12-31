@@ -125,13 +125,18 @@ public class MonitorController {
         @RequestParam(value = "q", required = false) String query,
         @RequestParam(value = "requestId", required = false) String requestId,
         @RequestParam(value = "errors", defaultValue = "false") boolean onlyErrors,
+        @RequestParam(value = "from", required = false) Long from,
+        @RequestParam(value = "to", required = false) Long to,
+        @RequestParam(value = "endpoint", required = false) String endpoint,
         @RequestParam(defaultValue = "40") int limit
     ) {
         String needle = requestId != null && !requestId.isBlank() ? requestId : query;
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("query", needle == null ? "" : needle);
-        out.put("items", traces.search(needle, onlyErrors, Math.max(1, Math.min(limit, 100))));
+        out.put("items", traces.search(
+            needle, onlyErrors, from, to, endpoint, Math.max(1, Math.min(limit, 100))));
         out.put("summary", traces.summary());
+        out.put("endpoints", traces.endpoints());
         return out;
     }
 

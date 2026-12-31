@@ -343,6 +343,8 @@
   }
   .searchbar input:focus, .searchbar select:focus { border-color: rgba(47, 123, 255, .6); }
   .searchbar input[type="search"] { flex: 1 1 280px; }
+  #traceForm input[type="date"] { min-width: 0; flex: 0 0 auto; }
+  #traceForm select#traceEndpoint { min-width: 240px; max-width: 380px; flex: 0 1 300px; }
   .trace-layout { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 12px; }
   .trace-list { max-height: 650px; overflow: auto; display: grid; gap: 8px; align-content: start; }
   .trace-card {
@@ -720,6 +722,13 @@
         </header>
         <form class="searchbar" id="traceForm">
           <input id="traceSearch" type="search" placeholder="Buscar por request ID, ruta, app, usuario, estado o mensaje…" autocomplete="off">
+          <label class="muted tiny" for="traceFrom">Desde</label>
+          <input id="traceFrom" type="date" aria-label="Fecha desde (opcional)">
+          <label class="muted tiny" for="traceTo">Hasta</label>
+          <input id="traceTo" type="date" aria-label="Fecha hasta (opcional)">
+          <select id="traceEndpoint" aria-label="Filtrar por endpoint">
+            <option value="">Todos los endpoints</option>
+          </select>
           <button class="btn primary" type="submit">Buscar</button>
           <button class="btn" type="button" id="traceRecentBtn">Recientes</button>
         </form>
@@ -1056,6 +1065,9 @@
     traces: [],
     traceQuery: '',
     traceErrorsOnly: false,
+    traceFrom: '',
+    traceTo: '',
+    traceEndpoint: '',
     selectedTrace: null,
     traceDetail: null,
     frontLogs: [],
@@ -1743,10 +1755,16 @@
 
   function openTraceSearch(requestId) {
     state.traceQuery = requestId;
+    state.traceFrom = '';
+    state.traceTo = '';
+    state.traceEndpoint = '';
     state.selectedTrace = null;
     state.traceDetail = null;
     setTraceErrorsOnly(false);
     $('traceSearch').value = requestId;
+    $('traceFrom').value = '';
+    $('traceTo').value = '';
+    $('traceEndpoint').value = '';
     switchTab('apis-traces');
   }
 
@@ -1761,9 +1779,31 @@
     );
   }
 
+  var lastTraceEndpointOptionsKey = '';
+
+  function populateTraceEndpointOptions(list) {
+    var sel = $('traceEndpoint');
+    if (!sel) return;
+    var current = state.traceEndpoint || sel.value || '';
+    var key = list.join('|');
+    if (key === lastTraceEndpointOptionsKey && sel.options.length) {
+      sel.value = current;
+      return;
+    }
+    lastTraceEndpointOptionsKey = key;
+    var options = list.slice();
+    if (current && options.indexOf(current) === -1) options.push(current);
+    sel.innerHTML = '<option value="">Todos los endpoints</option>' + options.map(function (e) {
+      var selected = e === current ? ' selected' : '';
+      return '<option value="' + esc(e) + '"' + selected + '>' + esc(e) + '</option>';
+    }).join('');
+    sel.value = current;
+  }
+
   function renderTraceList(payload) {
     var items = payload.items || [];
     var summary = payload.summary || {};
+    populateTraceEndpointOptions(payload.endpoints || []);
     $('traceSummary').textContent =
       fmtNum(summary.transactions) + ' transacciones' +
       (summary.errorTransactions ? ' · ' + fmtNum(summary.errorTransactions) + ' con error' : '') +
@@ -1858,10 +1898,15 @@
     $('traceDetail').innerHTML = head + rows;
   }
 
-  function refreshTraces() {
-    if (state.paused) return;
+  function refreshTraces(force) {
+    if (state.paused && !force) return;
+    var from = frontDateRangeValue(state.traceFrom, false);
+    var to = frontDateRangeValue(state.traceTo, true);
     getJSON('/api/monitor/traces?q=' + encodeURIComponent(state.traceQuery || '') +
-      '&limit=50' + (state.traceErrorsOnly ? '&errors=true' : ''))
+      '&limit=50' + (state.traceErrorsOnly ? '&errors=true' : '') +
+      '&from=' + encodeURIComponent(from || '') +
+      '&to=' + encodeURIComponent(to || '') +
+      '&endpoint=' + encodeURIComponent(state.traceEndpoint || ''))
       .then(renderTraceList)
       .catch(function () { /* la píldora de conexión ya refleja el estado */ });
   }
@@ -3424,21 +3469,42 @@
     switchTab(button.getAttribute('data-tab'));
   });
 
-  $('traceForm').addEventListener('submit', function (event) {
-    event.preventDefault();
+  function syncTraceFilters() {
     state.traceQuery = $('traceSearch').value.trim();
+    state.traceFrom = $('traceFrom').value.trim();
+    state.traceTo = $('traceTo').value.trim();
+    state.traceEndpoint = $('traceEndpoint').value || '';
+  }
+
+  function applyTraceFilters() {
+    syncTraceFilters();
     state.selectedTrace = null;
     state.traceDetail = null;
-    refreshTraces();
+    refreshTraces(true);
+  }
+
+  $('traceForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    applyTraceFilters();
   });
+
+  $('traceFrom').addEventListener('change', applyTraceFilters);
+  $('traceTo').addEventListener('change', applyTraceFilters);
+  $('traceEndpoint').addEventListener('change', applyTraceFilters);
 
   $('traceRecentBtn').addEventListener('click', function () {
     state.traceQuery = '';
+    state.traceFrom = '';
+    state.traceTo = '';
+    state.traceEndpoint = '';
     state.selectedTrace = null;
     state.traceDetail = null;
     setTraceErrorsOnly(false);
     $('traceSearch').value = '';
-    refreshTraces();
+    $('traceFrom').value = '';
+    $('traceTo').value = '';
+    $('traceEndpoint').value = '';
+    refreshTraces(true);
   });
 
   $('traceFilters').addEventListener('click', function (event) {
@@ -3447,7 +3513,7 @@
     setTraceErrorsOnly(button.getAttribute('data-trace-errors') === 'true');
     state.selectedTrace = null;
     state.traceDetail = null;
-    refreshTraces();
+    refreshTraces(true);
   });
 
   $('traceList').addEventListener('click', function (event) {
