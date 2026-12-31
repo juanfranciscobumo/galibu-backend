@@ -199,6 +199,9 @@ function renderProDetail() {
   const loc = [pro.municipality, pro.department].filter(Boolean).join(', ');
   const photos = pro.workPhotos || [];
   const latest = rows[0];
+  // Desde una solicitud abierta ▸ profesional postulado ya existe el chat de
+  // la postulación: no mostrar "Profesional disponible" ni "Contactar profesional".
+  const showContact = !(S.params && S.params.fromJobId);
   return `
     <div class="view">
       <div class="topbar">
@@ -234,6 +237,7 @@ function renderProDetail() {
               <span style="font-size:12px;color:var(--gray);font-weight:700;margin-left:5px">COP</span>
               <div style="font-size:12px;color:var(--gray);margin-top:3px">Tarifa de referencia del profesional</div>
             </div>` : ''}
+          ${showContact ? `
           <div class="card-tint-green" style="display:flex;gap:10px;margin-bottom:12px">
             <span style="color:var(--green);flex-shrink:0">${icon('check', 20, 2.4)}</span>
             <div>
@@ -241,7 +245,7 @@ function renderProDetail() {
               <div style="font-size:12px;color:var(--gray);line-height:1.4;margin-top:2px">Contacta al profesional para conversar y acordar el precio por el chat.</div>
             </div>
           </div>
-          <button class="btn btn-blue" style="min-height:50px" data-action="contact-pro" data-pro="${esc(pro.id)}">${icon('chat', 19)} Contactar profesional</button>
+          <button class="btn btn-blue" style="min-height:50px" data-action="contact-pro" data-pro="${esc(pro.id)}">${icon('chat', 19)} Contactar profesional</button>` : ''}
           <button class="btn btn-green" style="min-height:46px;margin-top:10px" data-action="open-direct-offer" data-pro="${esc(pro.id)}">${icon('check', 18)} Solicitar servicio</button>
           <button class="card" style="width:100%;margin-top:14px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;padding:14px" data-action="open-pro-ratings" data-pro="${esc(pro.id)}">
             <span class="icon-circle ic-amber">${icon('star', 19)}</span>
