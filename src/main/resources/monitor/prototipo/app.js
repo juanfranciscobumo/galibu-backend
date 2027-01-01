@@ -220,6 +220,31 @@ function loginAsUser(user) {
   renderOverlay();
 }
 
+/**
+ * El backend incrementa tokenVersion en cada inicio de sesión: la sesión
+ * anterior deja de ser válida y su app vuelve al login con este aviso
+ * (SESSION_REPLACED). No equivale a un logout: no revoca la sesión nueva.
+ */
+function expireSessionLocally() {
+  S.session = null;
+  S.route = 'login';
+  S.params = {};
+  S.tab = 'inicio';
+  S.login = defaultLogin();
+  S.backTab = 'inicio';
+  S.chatBack = null;
+  S.overlay = {
+    type: 'alert',
+    kind: 'warning',
+    title: 'Sesión cerrada',
+    message: 'Tu sesión se cerró porque alguien inició sesión con tu cuenta en otro dispositivo o cambió el acceso a tu cuenta. Vuelve a iniciar sesión.',
+    confirmText: 'Entendido'
+  };
+  saveState();
+  render();
+  renderOverlay();
+}
+
 /* ----------------------------- Chat helpers ------------------------------- */
 function openChat(jobId, opts) {
   opts = opts || {};
@@ -1544,6 +1569,15 @@ function handleDemo(actionName) {
     loginAsUser(user);
     return;
   }
+  if (actionName === 'session-replaced') {
+    if (!S.session) {
+      toast('Inicia sesión primero');
+      return;
+    }
+    if (_splashTimer) { clearTimeout(_splashTimer); _splashTimer = null; }
+    expireSessionLocally();
+    return;
+  }
   if (actionName === 'reset') {
     if (_splashTimer) { clearTimeout(_splashTimer); _splashTimer = null; }
     try { localStorage.removeItem('bues_proto_v1'); } catch (err) { /* sin almacenamiento */ }
@@ -1587,6 +1621,11 @@ window.DEMO = {
     return true;
   },
   reset: function () { handleDemo('reset'); },
+  expelSession: function () {
+    if (!S.session) return false;
+    expireSessionLocally();
+    return true;
+  },
   state: function () { return S; }
 };
 

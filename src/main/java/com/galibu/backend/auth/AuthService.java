@@ -92,7 +92,7 @@ public class AuthService {
         return tokensFor(user);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResponse login(LoginRequest req) {
         String email = req.getEmail().trim().toLowerCase();
         log.info("login");
@@ -105,7 +105,7 @@ public class AuthService {
         }
         requireUsableStatus(user);
         log.info("login success userId={}", user.getId());
-        return tokensFor(user);
+        return newSessionFor(user);
     }
 
     @Transactional
@@ -119,6 +119,7 @@ public class AuthService {
         boolean allowCreate = "REGISTER".equalsIgnoreCase(req.mode);
         log.info("loginWithGoogle requestedRole={} mode={}", req.role, req.mode);
         User user = users.findByEmail(email).orElse(null);
+        boolean newAccount = false;
         if (user != null && user.isDeactivated()) {
             if (allowCreate) {
                 log.warn("loginWithGoogle rejected reason=account_deactivated");
@@ -159,6 +160,7 @@ public class AuthService {
             user.setVerificationStatus("VERIFIED");
             user.setBalance(WalletService.INITIAL_BALANCE);
             users.save(user);
+            newAccount = true;
             log.info("loginWithGoogle new role={} userId={}", role, user.getId());
         } else if (allowCreate) {
             // El registro no debe "adoptar" una cuenta existente en silencio.
@@ -171,7 +173,7 @@ public class AuthService {
         } else {
             log.info("loginWithGoogle existing role={} userId={}", user.getRole(), user.getId());
         }
-        return tokensFor(user);
+        return newAccount ? tokensFor(user) : newSessionFor(user);
     }
 
     /**
@@ -258,8 +260,14 @@ public class AuthService {
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no existe"));
         requireUsableStatus(user);
         Integer tokenVersion = claims.get("ver", Integer.class);
-        if (tokenVersion == null || tokenVersion != user.getTokenVersion()) {
+        if (tokenVersion == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token inválido o revocado");
+        }
+        if (tokenVersion != user.getTokenVersion()) {
+            // La sesión fue reemplazada por un inicio de sesión más reciente
+            // (u otra revocación de acceso). No se incrementa la versión aquí
+            // para no invalidar los tokens de la sesión nueva.
+            throw new SessionReplacedException();
         }
         // Rotación con detección de reúso: si el jti presentado no es el vigente
         // almacenado, es un refresh ya rotado (posible robo) -> revocar todo.
@@ -309,6 +317,17 @@ public class AuthService {
         user.setTokenVersion(user.getTokenVersion() + 1);
         users.save(user);
         log.info("reactivate success userId={}", user.getId());
+        return tokensFor(user);
+    }
+
+    /**
+     * Emite tokens para un inicio de sesión nuevo. Incrementa {@code tokenVersion}
+     * para invalidar los access/refresh de cualquier sesión anterior: solo queda
+     * activa la sesión del dispositivo donde se acaba de iniciar sesión.
+     */
+    private AuthResponse newSessionFor(User user) {
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        user.setCurrentRefreshJti(null);
         return tokensFor(user);
     }
 

@@ -229,6 +229,76 @@ class AuthServiceTest {
     }
 
     @Test
+    void loginIncrementsTokenVersionAndInvalidatesPreviousSession() {
+        User user = new User();
+        user.setId("u1");
+        user.setEmail("ana@test.com");
+        user.setRole("CLIENT");
+        user.setPasswordHash("hash");
+        user.setAuthProvider("LOCAL");
+        user.setTokenVersion(4);
+        user.setCurrentRefreshJti("old-jti");
+        when(users.findByEmail("ana@test.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password123", "hash")).thenReturn(true);
+        when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        LoginRequest req = new LoginRequest();
+        req.setEmail("ana@test.com");
+        req.setPassword("password123");
+
+        service.login(req);
+
+        assertEquals(5, user.getTokenVersion());
+        assertTrue(user.getCurrentRefreshJti() != null);
+        assertTrue(!"old-jti".equals(user.getCurrentRefreshJti()));
+    }
+
+    @Test
+    void existingGoogleLoginIncrementsTokenVersionAndInvalidatesPreviousSession() {
+        AuthService spyService = spy(service);
+        doReturn(googlePayload("google@test.com", true, "Ana Google"))
+            .when(spyService).verifyGoogleToken("id-token");
+        User existing = new User();
+        existing.setId("u1");
+        existing.setEmail("google@test.com");
+        existing.setRole("CLIENT");
+        existing.setAuthProvider("GOOGLE");
+        existing.setTokenVersion(2);
+        existing.setCurrentRefreshJti("old-jti");
+        when(users.findByEmail("google@test.com")).thenReturn(Optional.of(existing));
+        when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        GoogleLoginRequest req = new GoogleLoginRequest();
+        req.idToken = "id-token";
+        req.mode = "LOGIN";
+
+        spyService.loginWithGoogle(req);
+
+        assertEquals(3, existing.getTokenVersion());
+        assertTrue(existing.getCurrentRefreshJti() != null);
+        assertTrue(!"old-jti".equals(existing.getCurrentRefreshJti()));
+    }
+
+    @Test
+    void refreshFromReplacedSessionDoesNotRevokeCurrentSession() {
+        User user = refreshUser("jti-b");
+        user.setTokenVersion(3);
+        Claims claims = mock(Claims.class);
+        when(claims.getSubject()).thenReturn("u1");
+        when(claims.get("ver", Integer.class)).thenReturn(2);
+        when(jwtService.parseValidRefreshToken("rt")).thenReturn(claims);
+        when(users.findById("u1")).thenReturn(Optional.of(user));
+
+        SessionReplacedException ex = assertThrows(SessionReplacedException.class,
+            () -> service.refresh("rt"));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
+        assertEquals(3, user.getTokenVersion());
+        assertEquals("jti-b", user.getCurrentRefreshJti());
+        verify(users, never()).save(any(User.class));
+    }
+
+    @Test
     void reactivateWithinGraceRestoresAccountAndRevokesOldTokens() {
         User user = new User();
         user.setId("u1");
