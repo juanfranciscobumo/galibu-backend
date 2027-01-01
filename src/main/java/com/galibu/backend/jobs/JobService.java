@@ -28,6 +28,10 @@ public class JobService {
 
     private static final int MAX_START_SERVICE_ATTEMPTS = 5;
     private static final long START_SERVICE_WINDOW_MS = 15 * 60 * 1000L;
+    /** Estados que bloquean otra contratación del mismo par cliente-profesional en la misma categoría. */
+    private static final List<String> ACTIVE_PAIR_STATUSES = List.of("ACCEPTED", "IN_PROGRESS");
+    static final String MSG_CLIENT_ALREADY_HIRED = "Ya tienes un servicio aceptado o en progreso con este profesional en esta categoría. Debes esperar a que finalice o se cancele para volver a contratarlo.";
+    static final String MSG_PRO_ALREADY_WORKING = "Ya tienes un servicio aceptado o en progreso con este cliente en esta categoría. Debes esperar a que finalice o se cancele para volver a trabajar con este cliente.";
     private final ConcurrentMap<String, List<Long>> startServiceAttempts = new ConcurrentHashMap<>();
 
     private final JobRepository jobs;
@@ -170,6 +174,10 @@ public class JobService {
             if (!"PROFESSIONAL".equals(pro.getRole()) && !"BOTH".equals(pro.getRole())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El asignado no es profesional");
             }
+            lockPairRuleForClient(uid);
+            if (hasActivePairJob(uid, pro.getId(), job.getCategory(), null)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_CLIENT_ALREADY_HIRED);
+            }
             job.setProfessionalId(pro.getId());
             // No confiar en nombre enviado por el cliente; usar datos verificados del profesional.
             job.setProfessionalName(pro.getName());
@@ -261,6 +269,12 @@ public class JobService {
                 application = existing;
             }
         }
+        // Un profesional no puede postularse a otra solicitud del mismo cliente
+        // y categoría mientras tenga un servicio aceptado o en progreso con él.
+        lockPairRuleForClient(parent.getClientId());
+        if (hasActivePairJob(parent.getClientId(), uid, parent.getCategory(), null)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_PRO_ALREADY_WORKING);
+        }
         // Paywall: sin cuota gratuita disponible ni plan activo no se ofertan
         // servicios nuevos. La postulación existente activa ya retornó arriba.
         subscriptions.assertCanWork(uid);
@@ -338,6 +352,12 @@ public class JobService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Ya elegiste a un profesional para esta solicitud");
             }
+        }
+        // El cliente solo puede contratar al mismo profesional una vez por
+        // categoría mientras el servicio anterior siga aceptado o en progreso.
+        lockPairRuleForClient(job.getClientId());
+        if (hasActivePairJob(job.getClientId(), job.getProfessionalId(), job.getCategory(), job.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_CLIENT_ALREADY_HIRED);
         }
         // Paywall: este ACCEPTED cuenta como servicio del profesional; sin cuota
         // disponible ni plan activo no se acepta (evita acumular aceptados gratis).
@@ -423,6 +443,12 @@ public class JobService {
         if (!"NEGOTIATING".equals(job.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "La solicitud no está en negociación");
+        }
+        // El profesional no puede aceptar otra solicitud del mismo cliente y
+        // categoría mientras el servicio anterior siga aceptado o en progreso.
+        lockPairRuleForClient(job.getClientId());
+        if (hasActivePairJob(job.getClientId(), uid, job.getCategory(), job.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_PRO_ALREADY_WORKING);
         }
         // Paywall: este ACCEPTED cuenta como servicio; exigir cuota o plan activo.
         subscriptions.assertCanWork(uid);
@@ -571,6 +597,12 @@ public class JobService {
         }
         if (!"ACCEPTED".equals(job.getStatus()) && !"NEGOTIATING".equals(job.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo se puede iniciar un servicio aceptado o en negociación");
+        }
+        // El inicio directo desde NEGOTIATING también entra a IN_PROGRESS: debe
+        // respetar la regla de un solo servicio activo por cliente, profesional y categoría.
+        lockPairRuleForClient(job.getClientId());
+        if (hasActivePairJob(job.getClientId(), uid, job.getCategory(), job.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_PRO_ALREADY_WORKING);
         }
         // Validar código de verificación de 6 dígitos con límite de intentos.
         checkStartServiceRateLimit(uid, jobId);
@@ -734,6 +766,34 @@ public class JobService {
                     "Ya tienes una solicitud activa con esta ubicación y categoría");
             }
         }
+    }
+
+    /**
+     * Regla de negocio: un cliente y un profesional solo pueden tener un
+     * servicio ACCEPTED/IN_PROGRESS en la misma categoría a la vez. Otra
+     * categoría sí puede convivir y, al cerrarse el servicio, se libera.
+     * Se bloquea la fila del cliente para serializar transiciones concurrentes.
+     */
+    private void lockPairRuleForClient(String clientId) {
+        if (clientId != null && !clientId.isBlank()) {
+            users.findByIdForUpdate(clientId);
+        }
+    }
+
+    private boolean hasActivePairJob(String clientId, String professionalId, String category, String excludeJobId) {
+        if (clientId == null || clientId.isBlank() || professionalId == null || professionalId.isBlank()) {
+            return false;
+        }
+        String wanted = norm(category);
+        for (Job j : jobs.findByClientIdAndProfessionalIdAndStatusIn(clientId, professionalId, ACTIVE_PAIR_STATUSES)) {
+            if (excludeJobId != null && excludeJobId.equals(j.getId())) {
+                continue;
+            }
+            if (norm(j.getCategory()).equals(wanted)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String norm(String value) {

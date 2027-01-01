@@ -793,4 +793,209 @@ class JobServiceTest {
         assertNull(parent.getProfessionalId());
         assertNull(parent.getProfessionalName());
     }
+
+    private Job activePairJob(String id, String status, String category) {
+        Job existing = job(id);
+        existing.setClientId("client-1");
+        existing.setProfessionalId("pro-1");
+        existing.setCategory(category);
+        existing.setStatus(status);
+        return existing;
+    }
+
+    private void stubActivePairJobs(Job... existing) {
+        when(jobs.findByClientIdAndProfessionalIdAndStatusIn(
+            "client-1", "pro-1", List.of("ACCEPTED", "IN_PROGRESS")))
+            .thenReturn(List.of(existing));
+    }
+
+    @Test
+    void createDirectBlockedWhenSameClientProCategoryAlreadyAccepted() {
+        when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));
+        User pro = client("pro-1");
+        pro.setRole("PROFESSIONAL");
+        when(users.findById("pro-1")).thenReturn(Optional.of(pro));
+        stubActivePairJobs(activePairJob("job_old", "ACCEPTED", "Plomería"));
+
+        CreateJobRequest req = new CreateJobRequest();
+        req.setTitle("Servicio de Plomería");
+        req.setCategory("Plomería");
+        req.setProfessionalId("pro-1");
+        req.setSource("DIRECTORY");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.create("client-1", req));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(JobService.MSG_CLIENT_ALREADY_HIRED, ex.getReason());
+        verify(jobs, never()).save(any(Job.class));
+    }
+
+    @Test
+    void createDirectAllowedWhenActiveJobIsDifferentCategory() {
+        when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));
+        User pro = client("pro-1");
+        pro.setRole("PROFESSIONAL");
+        when(users.findById("pro-1")).thenReturn(Optional.of(pro));
+        stubActivePairJobs(activePairJob("job_old", "IN_PROGRESS", "Carpintería"));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+
+        CreateJobRequest req = new CreateJobRequest();
+        req.setTitle("Servicio de Plomería");
+        req.setCategory("Plomería");
+        req.setProfessionalId("pro-1");
+        req.setSource("DIRECTORY");
+
+        JobDto created = service.create("client-1", req);
+        assertEquals("NEGOTIATING", created.getStatus());
+        assertEquals("pro-1", created.getProfessionalId());
+    }
+
+    @Test
+    void createDirectChecksOnlyAcceptedAndInProgressPairStatuses() {
+        when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));
+        User pro = client("pro-1");
+        pro.setRole("PROFESSIONAL");
+        when(users.findById("pro-1")).thenReturn(Optional.of(pro));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+
+        CreateJobRequest req = new CreateJobRequest();
+        req.setTitle("Servicio de Plomería");
+        req.setCategory("plomería");
+        req.setProfessionalId("pro-1");
+        req.setSource("DIRECTORY");
+
+        service.create("client-1", req);
+
+        // NEGOTIATING, COMPLETED, CANCELLED o CLOSED no bloquean: solo ACCEPTED/IN_PROGRESS.
+        verify(jobs).findByClientIdAndProfessionalIdAndStatusIn(
+            "client-1", "pro-1", List.of("ACCEPTED", "IN_PROGRESS"));
+    }
+
+    @Test
+    void applyBlockedWhenProfessionalAlreadyWorkingWithClientSameCategory() {
+        Job parent = job("parent");
+        parent.setStatus("OPEN");
+        parent.setClientId("client-1");
+        parent.setCategory("Plomería");
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        User pro = client("pro-1");
+        pro.setRole("PROFESSIONAL");
+        when(users.findById("pro-1")).thenReturn(Optional.of(pro));
+        when(jobs.findByParentJobIdAndProfessionalId("parent", "pro-1")).thenReturn(List.of());
+        stubActivePairJobs(activePairJob("app_old", "IN_PROGRESS", "Plomería"));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.apply("pro-1", "parent"));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(JobService.MSG_PRO_ALREADY_WORKING, ex.getReason());
+        verify(jobs, never()).save(any(Job.class));
+        verify(subscriptions, never()).assertCanWork(anyString());
+    }
+
+    @Test
+    void applyAllowedWhenActiveJobIsDifferentCategory() {
+        Job parent = job("parent");
+        parent.setStatus("OPEN");
+        parent.setClientId("client-1");
+        parent.setCategory("Plomería");
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        User pro = client("pro-1");
+        pro.setRole("PROFESSIONAL");
+        when(users.findById("pro-1")).thenReturn(Optional.of(pro));
+        when(jobs.findByParentJobIdAndProfessionalId("parent", "pro-1")).thenReturn(List.of());
+        stubActivePairJobs(activePairJob("app_old", "ACCEPTED", "Carpintería"));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+
+        JobDto app = service.apply("pro-1", "parent");
+        assertEquals("NEGOTIATING", app.getStatus());
+        assertEquals("Plomería", app.getCategory());
+    }
+
+    @Test
+    void clientAcceptBlockedWhenAnotherActiveJobSameProCategory() {
+        Job child = job("app_1");
+        child.setParentJobId("parent");
+        child.setStatus("NEGOTIATING");
+        child.setProfessionalId("pro-1");
+        child.setClientId("client-1");
+        child.setCategory("Plomería");
+        Job parent = job("parent");
+        parent.setStatus("OPEN");
+        parent.setClientId("client-1");
+        parent.setCategory("Plomería");
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        stubActivePairJobs(activePairJob("app_old", "ACCEPTED", "Plomería"));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.clientAccept("client-1", "app_1"));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(JobService.MSG_CLIENT_ALREADY_HIRED, ex.getReason());
+        assertEquals("NEGOTIATING", child.getStatus());
+        assertEquals("OPEN", parent.getStatus());
+        verify(jobs, never()).save(any(Job.class));
+        verify(subscriptions, never()).assertCanWork(anyString());
+    }
+
+    @Test
+    void clientAcceptAllowedWhenAnotherActiveJobIsDifferentCategory() {
+        Job child = job("app_1");
+        child.setParentJobId("parent");
+        child.setStatus("NEGOTIATING");
+        child.setProfessionalId("pro-1");
+        child.setClientId("client-1");
+        child.setCategory("Plomería");
+        Job parent = job("parent");
+        parent.setStatus("OPEN");
+        parent.setClientId("client-1");
+        parent.setCategory("Plomería");
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        stubActivePairJobs(activePairJob("app_old", "ACCEPTED", "Carpintería"));
+        when(jobs.findByParentJobIdOrderByCreatedAtDesc("parent")).thenReturn(List.of(child));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+
+        JobDto accepted = service.clientAccept("client-1", "app_1");
+        assertEquals("ACCEPTED", accepted.getStatus());
+        assertEquals("ASSIGNED", parent.getStatus());
+    }
+
+    @Test
+    void professionalAcceptBlockedWhenAnotherActiveJobSameClientCategory() {
+        Job j = job("j1");
+        j.setStatus("NEGOTIATING");
+        j.setProfessionalId("pro-1");
+        j.setClientId("client-1");
+        j.setCategory("Plomería");
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
+        stubActivePairJobs(activePairJob("j_old", "ACCEPTED", "Plomería"));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.professionalAccept("pro-1", "j1"));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(JobService.MSG_PRO_ALREADY_WORKING, ex.getReason());
+        assertEquals("NEGOTIATING", j.getStatus());
+        verify(jobs, never()).save(any(Job.class));
+        verify(subscriptions, never()).assertCanWork(anyString());
+    }
+
+    @Test
+    void startServiceBlockedWhenAnotherActiveJobSameClientCategory() {
+        Job j = job("j1");
+        j.setStatus("NEGOTIATING");
+        j.setProfessionalId("pro-1");
+        j.setClientId("client-1");
+        j.setCategory("Plomería");
+        j.setVerificationCode("123456");
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
+        stubActivePairJobs(activePairJob("j_old", "IN_PROGRESS", "Plomería"));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.startService("pro-1", "j1", "123456"));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(JobService.MSG_PRO_ALREADY_WORKING, ex.getReason());
+        assertEquals("NEGOTIATING", j.getStatus());
+        assertEquals("123456", j.getVerificationCode());
+        verify(jobs, never()).save(any(Job.class));
+    }
 }

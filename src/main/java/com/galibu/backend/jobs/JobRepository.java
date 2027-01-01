@@ -21,6 +21,9 @@ public interface JobRepository extends JpaRepository<Job, String> {
 
     List<Job> findByParentJobIdAndProfessionalId(String parentJobId, String professionalId);
 
+    List<Job> findByClientIdAndProfessionalIdAndStatusIn(String clientId, String professionalId,
+        Collection<String> statuses);
+
     boolean existsByParentJobId(String parentJobId);
 
     /**
