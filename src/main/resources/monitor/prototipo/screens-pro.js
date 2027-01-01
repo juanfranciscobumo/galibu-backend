@@ -295,12 +295,16 @@ function renderProJobDetail() {
     const cls = st === 'NEGOTIATING' ? 'blue' : 'green';
     const tcol = st === 'NEGOTIATING' ? '#1D4ED8' : '#15803D';
     const text = st === 'NEGOTIATING'
-      ? 'Acepta la solicitud desde el chat para poder iniciar el servicio.'
+      ? 'Acepta la solicitud para poder iniciar el servicio.'
       : (isApplication
         ? 'El cliente aceptó tu postulación. Inicia el servicio cuando llegues.'
         : 'Aceptaste la solicitud. Inicia el servicio cuando llegues.');
-    const btn = !(st === 'NEGOTIATING' && !isApplication)
-      ? `<button class="btn btn-blue" style="margin-top:12px" data-action="ask-start-service" data-job="${esc(job.id)}">Iniciar servicio</button>` : '';
+    const btn = (st === 'NEGOTIATING' && !isApplication)
+      ? `<div style="display:flex; gap:8px; margin-top:12px;">
+           <button class="btn btn-green" style="flex:1;min-height:44px;font-size:14px" data-action="ask-accept-consult" data-job="${esc(job.id)}">${icon('check', 17)} Aceptar</button>
+           <button class="btn btn-danger-outline" style="flex:1;min-height:44px;font-size:14px" data-action="ask-reject-consult" data-job="${esc(job.id)}">${icon('close', 17)} Rechazar</button>
+         </div>`
+      : `<button class="btn btn-blue" style="margin-top:12px" data-action="ask-start-service" data-job="${esc(job.id)}">Iniciar servicio</button>`;
     box = `<div class="pro-detail-box ${cls}">
       <div class="db-title" style="color:${tcol}">${title}</div>
       <p class="db-text">${text}</p>
