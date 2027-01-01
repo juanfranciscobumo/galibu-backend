@@ -350,13 +350,19 @@ function renderClientJobDetail() {
             </div>
             <div style="font-size:12px;color:var(--gray);margin-top:8px">${formatApplicationAge(app.createdAt)}</div>
             <div class="divider-line"></div>
+            ${canHireReject ? `
+            <div style="display:flex; gap:6px; margin-top:8px;">
+              <button class="btn btn-blue" style="flex:1;min-width:0;min-height:42px;padding:0 4px;font-size:12px;gap:4px;white-space:nowrap" data-action="open-chat" data-job="${esc(app.id)}">
+                ${icon('chat', 15)} Chat
+                ${unread > 0 ? `<span class="conv-unread" style="background:var(--red);border:1.5px solid #fff;min-width:16px;height:16px;font-size:8px">${unread > 9 ? '9+' : unread}</span>` : ''}
+              </button>
+              <button class="btn btn-green" style="flex:1;min-width:0;min-height:42px;padding:0 4px;font-size:12px;gap:4px;white-space:nowrap" data-action="ask-hire" data-job="${esc(app.id)}">${icon('check', 15)} Contratar</button>
+              <button class="btn btn-danger-outline" style="flex:1;min-width:0;min-height:42px;padding:0 4px;font-size:12px;gap:4px;white-space:nowrap" data-action="ask-reject-pro" data-job="${esc(app.id)}">${icon('close', 15)} Rechazar</button>
+            </div>` : `
             <button class="btn btn-blue" data-action="open-chat" data-job="${esc(app.id)}">
               ${icon('chat', 17)} Chat con el profesional
               ${unread > 0 ? `<span class="conv-unread" style="background:var(--red);border:1.5px solid #fff;min-width:18px;height:18px;font-size:9px">${unread > 9 ? '9+' : unread}</span>` : ''}
-            </button>
-            ${canHireReject ? `
-            <button class="btn btn-green" style="margin-top:8px" data-action="ask-hire" data-job="${esc(app.id)}">${icon('check', 18)} Contratar profesional</button>
-            <button class="btn btn-danger-outline" style="margin-top:8px" data-action="ask-reject-pro" data-job="${esc(app.id)}">Rechazar profesional</button>` : ''}
+            </button>`}
           </div>`;
       }).join('') : `
         <div class="card" style="padding:18px;text-align:center">

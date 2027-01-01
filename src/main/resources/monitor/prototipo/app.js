@@ -236,6 +236,13 @@ function openChat(jobId, opts) {
 }
 function firstMessageDirect(draft, text) {
   const user = me();
+  // Backend create(): bloquea una nueva contratación directa del mismo par
+  // cliente-profesional en la misma categoría mientras haya un servicio activo.
+  if (hasActivePairJob(user.id, draft.professionalId, draft.category, null)) {
+    S.overlay = { type: 'alert', kind: 'warning', title: 'Aviso', message: MSG_CLIENT_ALREADY_HIRED };
+    renderOverlay();
+    return;
+  }
   const job = makeJob({
     id: 'chat_' + draft.professionalId + '_' + Date.now(),
     parentJobId: null,
@@ -264,6 +271,13 @@ function firstMessageApply(draft, text) {
     toast('La solicitud ya no está disponible');
     S.chatDraft = '';
     render();
+    return;
+  }
+  // Backend apply(): el profesional no puede postularse a otra solicitud del
+  // mismo cliente y categoría si ya tiene un servicio aceptado o en progreso.
+  if (hasActivePairJob(parent.clientId, user.id, parent.category, null)) {
+    S.overlay = { type: 'alert', kind: 'warning', title: 'Aviso', message: MSG_PRO_ALREADY_WORKING };
+    renderOverlay();
     return;
   }
   const child = makeJob({
@@ -326,6 +340,11 @@ function acceptConsult(job) {
   const user = me();
   if (!job || job.professionalId !== user.id) return;
   if (String(job.status || '').toUpperCase() !== 'NEGOTIATING') return;
+  if (hasActivePairJob(job.clientId, user.id, job.category, job.id)) {
+    S.overlay = { type: 'alert', kind: 'error', title: 'Aviso', message: MSG_PRO_ALREADY_WORKING };
+    renderOverlay();
+    return;
+  }
   if (!consumeProQuota(user.id)) {
     S.overlay = { type: 'plan-sheet', selectedPlan: 'MONTHLY' };
     S.tab = 'miPlan';
@@ -348,6 +367,12 @@ function rejectConsult(job) {
 function hireApplication(job) {
   if (!job || String(job.status || '').toUpperCase() !== 'NEGOTIATING') return;
   const proId = job.professionalId;
+  if (hasActivePairJob(job.clientId, proId, job.category, job.id)) {
+    closeOverlay();
+    S.overlay = { type: 'alert', kind: 'error', title: 'Aviso', message: MSG_CLIENT_ALREADY_HIRED };
+    renderOverlay();
+    return;
+  }
   if (!consumeProQuota(proId)) {
     closeOverlay();
     toast('El profesional no tiene cupo disponible en este momento.');
@@ -441,6 +466,11 @@ function beginService(job) {
   const isApplication = !!job.parentJobId;
   if (isApplication && st !== 'ACCEPTED') return false;
   if (st !== 'ACCEPTED' && st !== 'NEGOTIATING') return false;
+  if (hasActivePairJob(job.clientId, job.professionalId, job.category, job.id)) {
+    S.overlay = { type: 'alert', kind: 'error', title: 'Aviso', message: MSG_PRO_ALREADY_WORKING };
+    renderOverlay();
+    return false;
+  }
   if (st === 'NEGOTIATING' && !consumeProQuota(job.professionalId)) {
     closeOverlay();
     S.tab = 'miPlan'; S.route = 'main'; S.params = {};
@@ -544,6 +574,13 @@ function submitDirectOffer(proId) {
   }
   const cat = (pro.workCategory || 'General').trim() || 'General';
   const title = 'Servicio de ' + cat;
+  // Backend create(): bloquea una contratación directa del mismo cliente al
+  // mismo profesional en la misma categoría si ya hay un servicio activo.
+  if (hasActivePairJob(user.id, pro.id, cat, null)) {
+    S.overlay = { type: 'alert', kind: 'error', title: 'No se pudo enviar la solicitud', message: MSG_CLIENT_ALREADY_HIRED };
+    renderOverlay();
+    return;
+  }
   const now = Date.now();
   const job = makeJob({
     id: uid('job'), parentJobId: null, title: title, category: cat,

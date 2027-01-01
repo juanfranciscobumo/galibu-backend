@@ -15,6 +15,24 @@ function isApplyDraftId(id) { return typeof id === 'string' && id.startsWith('dr
 function directDraftJobId(proId) { return 'draft_direct_' + proId; }
 function applyDraftJobId(jobId) { return 'draft_apply_' + jobId; }
 
+/* Regla de negocio (backend JobService + FE): un cliente y un profesional solo
+ * pueden tener un servicio ACCEPTED/IN_PROGRESS en la misma categoría a la vez.
+ * Otra categoría sí puede convivir; al cerrarse el servicio se libera. */
+const PAIR_BLOCKING_STATUSES = ['ACCEPTED', 'ACEPTADO', 'IN_PROGRESS', 'EN_PROGRESO'];
+const MSG_CLIENT_ALREADY_HIRED = 'Ya tienes un servicio aceptado o en progreso con este profesional en esta categoría. Debes esperar a que finalice o se cancele para volver a contratarlo.';
+const MSG_PRO_ALREADY_WORKING = 'Ya tienes un servicio aceptado o en progreso con este cliente en esta categoría. Debes esperar a que finalice o se cancele para volver a trabajar con este cliente.';
+function normPairCategory(value) { return String(value || '').trim().toLowerCase(); }
+function hasActivePairJob(clientId, professionalId, category, excludeJobId) {
+  if (!clientId || !professionalId) return false;
+  const wanted = normPairCategory(category);
+  return (S.db.jobs || []).some(j => {
+    if (excludeJobId && j.id === excludeJobId) return false;
+    if (j.clientId !== clientId || j.professionalId !== professionalId) return false;
+    if (!PAIR_BLOCKING_STATUSES.includes(String(j.status || '').toUpperCase())) return false;
+    return normPairCategory(j.category) === wanted;
+  });
+}
+
 function me() { return S.session ? getUser(S.session.userId) : null; }
 function myRole() { return S.session ? S.session.role : 'client'; }
 
