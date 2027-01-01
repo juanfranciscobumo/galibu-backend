@@ -236,10 +236,11 @@ function openChat(jobId, opts) {
 }
 function firstMessageDirect(draft, text) {
   const user = me();
-  // Backend create(): bloquea una nueva contratación directa del mismo par
-  // cliente-profesional en la misma categoría mientras haya un servicio activo.
-  if (hasActivePairJob(user.id, draft.professionalId, draft.category, null)) {
-    S.overlay = { type: 'alert', kind: 'warning', title: 'Aviso', message: MSG_CLIENT_ALREADY_HIRED };
+  // Backend create(): bloquea una nueva consulta/contratación directa del
+  // mismo par cliente-profesional si ya hay cualquier servicio activo,
+  // sin importar la categoría.
+  if (hasAnyActivePairJob(user.id, draft.professionalId, null)) {
+    S.overlay = { type: 'alert', kind: 'warning', title: 'Aviso', message: MSG_CLIENT_ALREADY_HIRED_ANY_CATEGORY };
     renderOverlay();
     return;
   }
@@ -340,8 +341,10 @@ function acceptConsult(job) {
   const user = me();
   if (!job || job.professionalId !== user.id) return;
   if (String(job.status || '').toUpperCase() !== 'NEGOTIATING') return;
-  if (hasActivePairJob(job.clientId, user.id, job.category, job.id)) {
-    S.overlay = { type: 'alert', kind: 'error', title: 'Aviso', message: MSG_PRO_ALREADY_WORKING };
+  // Consulta/contratación directa: se bloquea si ya hay cualquier servicio
+  // activo con el cliente, sin importar la categoría.
+  if (hasAnyActivePairJob(job.clientId, user.id, job.id)) {
+    S.overlay = { type: 'alert', kind: 'error', title: 'Aviso', message: MSG_PRO_ALREADY_WORKING_ANY_CATEGORY };
     renderOverlay();
     return;
   }
@@ -466,8 +469,11 @@ function beginService(job) {
   const isApplication = !!job.parentJobId;
   if (isApplication && st !== 'ACCEPTED') return false;
   if (st !== 'ACCEPTED' && st !== 'NEGOTIATING') return false;
-  if (hasActivePairJob(job.clientId, job.professionalId, job.category, job.id)) {
-    S.overlay = { type: 'alert', kind: 'error', title: 'Aviso', message: MSG_PRO_ALREADY_WORKING };
+  const pairBlocked = isApplication
+    ? hasActivePairJob(job.clientId, job.professionalId, job.category, job.id)
+    : hasAnyActivePairJob(job.clientId, job.professionalId, job.id);
+  if (pairBlocked) {
+    S.overlay = { type: 'alert', kind: 'error', title: 'Aviso', message: isApplication ? MSG_PRO_ALREADY_WORKING : MSG_PRO_ALREADY_WORKING_ANY_CATEGORY };
     renderOverlay();
     return false;
   }
@@ -574,10 +580,11 @@ function submitDirectOffer(proId) {
   }
   const cat = (pro.workCategory || 'General').trim() || 'General';
   const title = 'Servicio de ' + cat;
-  // Backend create(): bloquea una contratación directa del mismo cliente al
-  // mismo profesional en la misma categoría si ya hay un servicio activo.
-  if (hasActivePairJob(user.id, pro.id, cat, null)) {
-    S.overlay = { type: 'alert', kind: 'error', title: 'No se pudo enviar la solicitud', message: MSG_CLIENT_ALREADY_HIRED };
+  // Backend create(): la contratación directa se bloquea si ya hay cualquier
+  // servicio activo del mismo cliente con el profesional, sin importar la
+  // categoría (la categoría de la directa la pone la app con la del profesional).
+  if (hasAnyActivePairJob(user.id, pro.id, null)) {
+    S.overlay = { type: 'alert', kind: 'error', title: 'No se pudo enviar la solicitud', message: MSG_CLIENT_ALREADY_HIRED_ANY_CATEGORY };
     renderOverlay();
     return;
   }

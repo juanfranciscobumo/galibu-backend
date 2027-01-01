@@ -17,10 +17,15 @@ function applyDraftJobId(jobId) { return 'draft_apply_' + jobId; }
 
 /* Regla de negocio (backend JobService + FE): un cliente y un profesional solo
  * pueden tener un servicio ACCEPTED/IN_PROGRESS en la misma categoría a la vez.
- * Otra categoría sí puede convivir; al cerrarse el servicio se libera. */
+ * Otra categoría sí puede convivir en ofertas indirectas; al cerrarse el
+ * servicio se libera. Las ofertas/consultas directas se bloquean si ya existe
+ * cualquier servicio activo del par, sin importar la categoría (la categoría
+ * de la oferta directa la pone la app con la del profesional). */
 const PAIR_BLOCKING_STATUSES = ['ACCEPTED', 'ACEPTADO', 'IN_PROGRESS', 'EN_PROGRESO'];
 const MSG_CLIENT_ALREADY_HIRED = 'Ya tienes un servicio aceptado o en progreso con este profesional en esta categoría. Debes esperar a que finalice o se cancele para volver a contratarlo.';
+const MSG_CLIENT_ALREADY_HIRED_ANY_CATEGORY = 'Ya tienes un servicio aceptado o en progreso con este profesional. Debes esperar a que finalice o se cancele para volver a contratarlo.';
 const MSG_PRO_ALREADY_WORKING = 'Ya tienes un servicio aceptado o en progreso con este cliente en esta categoría. Debes esperar a que finalice o se cancele para volver a trabajar con este cliente.';
+const MSG_PRO_ALREADY_WORKING_ANY_CATEGORY = 'Ya tienes un servicio aceptado o en progreso con este cliente. Debes esperar a que finalice o se cancele para volver a trabajar con este cliente.';
 function normPairCategory(value) { return String(value || '').trim().toLowerCase(); }
 function hasActivePairJob(clientId, professionalId, category, excludeJobId) {
   if (!clientId || !professionalId) return false;
@@ -30,6 +35,14 @@ function hasActivePairJob(clientId, professionalId, category, excludeJobId) {
     if (j.clientId !== clientId || j.professionalId !== professionalId) return false;
     if (!PAIR_BLOCKING_STATUSES.includes(String(j.status || '').toUpperCase())) return false;
     return normPairCategory(j.category) === wanted;
+  });
+}
+function hasAnyActivePairJob(clientId, professionalId, excludeJobId) {
+  if (!clientId || !professionalId) return false;
+  return (S.db.jobs || []).some(j => {
+    if (excludeJobId && j.id === excludeJobId) return false;
+    if (j.clientId !== clientId || j.professionalId !== professionalId) return false;
+    return PAIR_BLOCKING_STATUSES.includes(String(j.status || '').toUpperCase());
   });
 }
 

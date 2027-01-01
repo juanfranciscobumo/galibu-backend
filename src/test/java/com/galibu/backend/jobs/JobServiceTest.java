@@ -826,18 +826,17 @@ class JobServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
             () -> service.create("client-1", req));
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
-        assertEquals(JobService.MSG_CLIENT_ALREADY_HIRED, ex.getReason());
+        assertEquals(JobService.MSG_CLIENT_ALREADY_HIRED_ANY_CATEGORY, ex.getReason());
         verify(jobs, never()).save(any(Job.class));
     }
 
     @Test
-    void createDirectAllowedWhenActiveJobIsDifferentCategory() {
+    void createDirectBlockedWhenActiveJobIsDifferentCategory() {
         when(users.findById("client-1")).thenReturn(Optional.of(client("client-1")));
         User pro = client("pro-1");
         pro.setRole("PROFESSIONAL");
         when(users.findById("pro-1")).thenReturn(Optional.of(pro));
         stubActivePairJobs(activePairJob("job_old", "IN_PROGRESS", "Carpintería"));
-        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
 
         CreateJobRequest req = new CreateJobRequest();
         req.setTitle("Servicio de Plomería");
@@ -845,9 +844,11 @@ class JobServiceTest {
         req.setProfessionalId("pro-1");
         req.setSource("DIRECTORY");
 
-        JobDto created = service.create("client-1", req);
-        assertEquals("NEGOTIATING", created.getStatus());
-        assertEquals("pro-1", created.getProfessionalId());
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.create("client-1", req));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(JobService.MSG_CLIENT_ALREADY_HIRED_ANY_CATEGORY, ex.getReason());
+        verify(jobs, never()).save(any(Job.class));
     }
 
     @Test
@@ -961,7 +962,7 @@ class JobServiceTest {
     }
 
     @Test
-    void professionalAcceptBlockedWhenAnotherActiveJobSameClientCategory() {
+    void professionalAcceptDirectBlockedWhenAnotherActiveJobSameClientCategory() {
         Job j = job("j1");
         j.setStatus("NEGOTIATING");
         j.setProfessionalId("pro-1");
@@ -973,14 +974,33 @@ class JobServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
             () -> service.professionalAccept("pro-1", "j1"));
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
-        assertEquals(JobService.MSG_PRO_ALREADY_WORKING, ex.getReason());
+        assertEquals(JobService.MSG_PRO_ALREADY_WORKING_ANY_CATEGORY, ex.getReason());
         assertEquals("NEGOTIATING", j.getStatus());
         verify(jobs, never()).save(any(Job.class));
         verify(subscriptions, never()).assertCanWork(anyString());
     }
 
     @Test
-    void startServiceBlockedWhenAnotherActiveJobSameClientCategory() {
+    void professionalAcceptDirectBlockedWhenAnotherActiveJobDifferentCategory() {
+        Job j = job("j1");
+        j.setStatus("NEGOTIATING");
+        j.setProfessionalId("pro-1");
+        j.setClientId("client-1");
+        j.setCategory("Plomería");
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
+        stubActivePairJobs(activePairJob("j_old", "IN_PROGRESS", "Carpintería"));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.professionalAccept("pro-1", "j1"));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(JobService.MSG_PRO_ALREADY_WORKING_ANY_CATEGORY, ex.getReason());
+        assertEquals("NEGOTIATING", j.getStatus());
+        verify(jobs, never()).save(any(Job.class));
+        verify(subscriptions, never()).assertCanWork(anyString());
+    }
+
+    @Test
+    void startServiceDirectBlockedWhenAnotherActiveJobSameClientCategory() {
         Job j = job("j1");
         j.setStatus("NEGOTIATING");
         j.setProfessionalId("pro-1");
@@ -993,9 +1013,49 @@ class JobServiceTest {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
             () -> service.startService("pro-1", "j1", "123456"));
         assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
-        assertEquals(JobService.MSG_PRO_ALREADY_WORKING, ex.getReason());
+        assertEquals(JobService.MSG_PRO_ALREADY_WORKING_ANY_CATEGORY, ex.getReason());
         assertEquals("NEGOTIATING", j.getStatus());
         assertEquals("123456", j.getVerificationCode());
         verify(jobs, never()).save(any(Job.class));
+    }
+
+    @Test
+    void startServiceDirectBlockedWhenAnotherActiveJobDifferentCategory() {
+        Job j = job("j1");
+        j.setStatus("ACCEPTED");
+        j.setProfessionalId("pro-1");
+        j.setClientId("client-1");
+        j.setCategory("Plomería");
+        j.setVerificationCode("123456");
+        when(jobs.findByIdForUpdate("j1")).thenReturn(Optional.of(j));
+        stubActivePairJobs(activePairJob("j_old", "ACCEPTED", "Carpintería"));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+            () -> service.startService("pro-1", "j1", "123456"));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        assertEquals(JobService.MSG_PRO_ALREADY_WORKING_ANY_CATEGORY, ex.getReason());
+        assertEquals("ACCEPTED", j.getStatus());
+        assertEquals("123456", j.getVerificationCode());
+        verify(jobs, never()).save(any(Job.class));
+    }
+
+    @Test
+    void startServiceApplicationAllowedWhenActiveJobDifferentCategory() {
+        Job child = job("app_1");
+        child.setParentJobId("parent");
+        child.setStatus("ACCEPTED");
+        child.setProfessionalId("pro-1");
+        child.setClientId("client-1");
+        child.setCategory("Plomería");
+        child.setVerificationCode("123456");
+        Job parent = job("parent");
+        parent.setStatus("ASSIGNED");
+        when(jobs.findByIdForUpdate("app_1")).thenReturn(Optional.of(child));
+        when(jobs.findByIdForUpdate("parent")).thenReturn(Optional.of(parent));
+        stubActivePairJobs(activePairJob("app_old", "IN_PROGRESS", "Carpintería"));
+        when(jobs.save(any(Job.class))).thenAnswer(i -> i.getArgument(0));
+
+        JobDto started = service.startService("pro-1", "app_1", "123456");
+        assertEquals("IN_PROGRESS", started.getStatus());
     }
 }

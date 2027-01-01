@@ -28,10 +28,12 @@ public class JobService {
 
     private static final int MAX_START_SERVICE_ATTEMPTS = 5;
     private static final long START_SERVICE_WINDOW_MS = 15 * 60 * 1000L;
-    /** Estados que bloquean otra contratación del mismo par cliente-profesional en la misma categoría. */
+    /** Estados que bloquean otra contratación del mismo par cliente-profesional (por categoría en ofertas indirectas; cualquier categoría en directas). */
     private static final List<String> ACTIVE_PAIR_STATUSES = List.of("ACCEPTED", "IN_PROGRESS");
     static final String MSG_CLIENT_ALREADY_HIRED = "Ya tienes un servicio aceptado o en progreso con este profesional en esta categoría. Debes esperar a que finalice o se cancele para volver a contratarlo.";
+    static final String MSG_CLIENT_ALREADY_HIRED_ANY_CATEGORY = "Ya tienes un servicio aceptado o en progreso con este profesional. Debes esperar a que finalice o se cancele para volver a contratarlo.";
     static final String MSG_PRO_ALREADY_WORKING = "Ya tienes un servicio aceptado o en progreso con este cliente en esta categoría. Debes esperar a que finalice o se cancele para volver a trabajar con este cliente.";
+    static final String MSG_PRO_ALREADY_WORKING_ANY_CATEGORY = "Ya tienes un servicio aceptado o en progreso con este cliente. Debes esperar a que finalice o se cancele para volver a trabajar con este cliente.";
     private final ConcurrentMap<String, List<Long>> startServiceAttempts = new ConcurrentHashMap<>();
 
     private final JobRepository jobs;
@@ -175,8 +177,11 @@ public class JobService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El asignado no es profesional");
             }
             lockPairRuleForClient(uid);
-            if (hasActivePairJob(uid, pro.getId(), job.getCategory(), null)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_CLIENT_ALREADY_HIRED);
+            // La oferta directa no la categoriza el cliente (la app usa la
+            // categoría del profesional): se bloquea si ya hay cualquier
+            // servicio activo con ese profesional, aunque sea de otra categoría.
+            if (hasAnyActivePairJob(uid, pro.getId(), null)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_CLIENT_ALREADY_HIRED_ANY_CATEGORY);
             }
             job.setProfessionalId(pro.getId());
             // No confiar en nombre enviado por el cliente; usar datos verificados del profesional.
@@ -444,10 +449,16 @@ public class JobService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "La solicitud no está en negociación");
         }
-        // El profesional no puede aceptar otra solicitud del mismo cliente y
-        // categoría mientras el servicio anterior siga aceptado o en progreso.
+        // La consulta/contratación directa no permite convivir con ningún otro
+        // servicio activo del mismo par, sin importar la categoría. En una
+        // postulación indirecta solo se bloquea la misma categoría.
         lockPairRuleForClient(job.getClientId());
-        if (hasActivePairJob(job.getClientId(), uid, job.getCategory(), job.getId())) {
+        boolean isDirect = job.getParentJobId() == null || job.getParentJobId().isBlank();
+        if (isDirect) {
+            if (hasAnyActivePairJob(job.getClientId(), uid, job.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_PRO_ALREADY_WORKING_ANY_CATEGORY);
+            }
+        } else if (hasActivePairJob(job.getClientId(), uid, job.getCategory(), job.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_PRO_ALREADY_WORKING);
         }
         // Paywall: este ACCEPTED cuenta como servicio; exigir cuota o plan activo.
@@ -600,9 +611,14 @@ public class JobService {
         }
         // El inicio directo desde NEGOTIATING también entra a IN_PROGRESS: debe
         // respetar la regla de un solo servicio activo por cliente, profesional y categoría.
+        // En un servicio directo se bloquea cualquier otro servicio activo del par.
         lockPairRuleForClient(job.getClientId());
-        if (hasActivePairJob(job.getClientId(), uid, job.getCategory(), job.getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_PRO_ALREADY_WORKING);
+        if (isApplication) {
+            if (hasActivePairJob(job.getClientId(), uid, job.getCategory(), job.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_PRO_ALREADY_WORKING);
+            }
+        } else if (hasAnyActivePairJob(job.getClientId(), uid, job.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, MSG_PRO_ALREADY_WORKING_ANY_CATEGORY);
         }
         // Validar código de verificación de 6 dígitos con límite de intentos.
         checkStartServiceRateLimit(uid, jobId);
@@ -792,6 +808,19 @@ public class JobService {
             if (norm(j.getCategory()).equals(wanted)) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    private boolean hasAnyActivePairJob(String clientId, String professionalId, String excludeJobId) {
+        if (clientId == null || clientId.isBlank() || professionalId == null || professionalId.isBlank()) {
+            return false;
+        }
+        for (Job j : jobs.findByClientIdAndProfessionalIdAndStatusIn(clientId, professionalId, ACTIVE_PAIR_STATUSES)) {
+            if (excludeJobId != null && excludeJobId.equals(j.getId())) {
+                continue;
+            }
+            return true;
         }
         return false;
     }
