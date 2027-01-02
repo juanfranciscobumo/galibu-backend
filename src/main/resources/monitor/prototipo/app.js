@@ -427,6 +427,12 @@ function hireApplication(job) {
           "El cliente eligió a otro profesional para '" + sib.title + "'.", sib.id);
       }
     });
+    // Igual que la app: al contratar desde el detalle de la publicación, el
+    // detalle pasa de inmediato a la postulación aceptada (profesional, código
+    // y barra de chat) sin tener que salir y volver a entrar.
+    if (S.route === 'jobDetail' && S.params && S.params.jobId === parent.id) {
+      S.params = Object.assign({}, S.params, { jobId: job.id });
+    }
   }
   closeOverlay();
   refresh();
